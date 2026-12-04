@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -13,6 +16,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   getApiBase,
+  isLoopbackApi,
   resolveApiBase,
   setStoredApiBase,
 } from "../lib/api";
@@ -23,154 +27,249 @@ import { TypingDots } from "./TypingDots";
 type Props = {
   busy: boolean;
   error: string | null;
-  onContinue: (phone: string, dial: string) => void;
+  onContinue: (phone: string, dial: string, password: string) => void;
 };
 
 export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
   const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollView>(null);
   const [country, setCountry] = useState<Country>(DEFAULT_COUNTRY);
   const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [server, setServer] = useState(getApiBase());
-  const [showServer, setShowServer] = useState(false);
+  const [serverSaved, setServerSaved] = useState(false);
 
   useEffect(() => {
     void resolveApiBase().then(setServer);
   }, []);
 
   useEffect(() => {
-    if (error && /сервер|connect|fetch|network/i.test(error)) {
-      setShowServer(true);
+    if (error) {
+      // Keep form reachable under the keyboard when something fails.
+      requestAnimationFrame(() => {
+        scrollRef.current?.scrollToEnd({ animated: true });
+      });
     }
   }, [error]);
 
+  const needsPublicServer = !server.trim() || isLoopbackApi(server);
+
   const canContinue = useMemo(
-    () => phone.replace(/\D/g, "").length >= 8 && !busy,
-    [phone, busy],
+    () =>
+      phone.replace(/\D/g, "").length >= 8 &&
+      password.trim().length >= 6 &&
+      !busy &&
+      !needsPublicServer,
+    [phone, password, busy, needsPublicServer],
   );
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 12 }]}>
+    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
       <SilkBackground />
 
-      <View style={styles.content}>
-        <Pressable
-          onLongPress={() => setShowServer((v) => !v)}
-          delayLongPress={450}
-          style={styles.logoWrap}
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
+      >
+        <ScrollView
+          ref={scrollRef}
+          style={styles.flex}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: Math.max(insets.bottom, 24) + 40 },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          bounces
         >
-          <View style={styles.bubble}>
-            <BlurView intensity={35} tint="light" style={StyleSheet.absoluteFill} />
-            <LinearGradient
-              colors={[
-                "rgba(255,255,255,0.55)",
-                "rgba(200,180,255,0.25)",
-                "rgba(160,230,210,0.3)",
-              ]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
+          <View style={styles.logoWrap}>
+            <View style={styles.bubble}>
+              <BlurView
+                intensity={35}
+                tint="light"
+                style={StyleSheet.absoluteFill}
+              />
+              <LinearGradient
+                colors={[
+                  "rgba(255,255,255,0.55)",
+                  "rgba(200,180,255,0.25)",
+                  "rgba(160,230,210,0.3)",
+                ]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+              <TypingDots />
+            </View>
+            <Text style={styles.brand}>Pulse</Text>
+            <Text style={styles.welcome}>Welcome to Pulse</Text>
+            <Text style={styles.hint}>
+              Enter your phone number to continue
+            </Text>
+          </View>
+
+          <Pressable style={styles.glass} onPress={() => setPickerOpen(true)}>
+            <BlurView
+              intensity={28}
+              tint="light"
               style={StyleSheet.absoluteFill}
             />
-            <TypingDots />
-          </View>
-          <Text style={styles.brand}>Pulse</Text>
-          <Text style={styles.welcome}>Welcome to Pulse</Text>
-          <Text style={styles.hint}>Enter your phone number to continue</Text>
-        </Pressable>
+            <View style={styles.glassInner}>
+              <Text style={styles.flag}>{country.flag}</Text>
+              <Text style={styles.glassText}>{country.name}</Text>
+              <Text style={styles.chevron}>▾</Text>
+            </View>
+          </Pressable>
 
-        <Pressable style={styles.glass} onPress={() => setPickerOpen(true)}>
-          <BlurView intensity={28} tint="light" style={StyleSheet.absoluteFill} />
-          <View style={styles.glassInner}>
-            <Text style={styles.flag}>{country.flag}</Text>
-            <Text style={styles.glassText}>{country.name}</Text>
-            <Text style={styles.chevron}>▾</Text>
-          </View>
-        </Pressable>
-
-        <View style={styles.glass}>
-          <BlurView intensity={28} tint="light" style={StyleSheet.absoluteFill} />
-          <View style={styles.glassInner}>
-            <Text style={styles.phoneIcon}>☎</Text>
-            <Text style={styles.dial}>+{country.dial}</Text>
-            <TextInput
-              style={styles.phoneInput}
-              placeholder="Phone number"
-              placeholderTextColor="rgba(70,60,100,0.45)"
-              keyboardType="phone-pad"
-              value={phone}
-              onChangeText={(t) => setPhone(t.replace(/[^\d\s\-()]/g, ""))}
-              autoComplete="tel"
-              textContentType="telephoneNumber"
+          <View style={styles.glass}>
+            <BlurView
+              intensity={28}
+              tint="light"
+              style={StyleSheet.absoluteFill}
             />
-            {phone ? (
-              <Pressable onPress={() => setPhone("")} hitSlop={10}>
-                <Text style={styles.clear}>✕</Text>
-              </Pressable>
-            ) : null}
+            <View style={styles.glassInner}>
+              <Text style={styles.phoneIcon}>☎</Text>
+              <Text style={styles.dial}>+{country.dial}</Text>
+              <TextInput
+                style={styles.phoneInput}
+                placeholder="Phone number"
+                placeholderTextColor="rgba(70,60,100,0.45)"
+                keyboardType="phone-pad"
+                value={phone}
+                onChangeText={(t) => setPhone(t.replace(/[^\d\s\-()]/g, ""))}
+                autoComplete="tel"
+                textContentType="telephoneNumber"
+                onFocus={() => {
+                  setTimeout(
+                    () => scrollRef.current?.scrollTo({ y: 120, animated: true }),
+                    80,
+                  );
+                }}
+              />
+              {phone ? (
+                <Pressable onPress={() => setPhone("")} hitSlop={10}>
+                  <Text style={styles.clear}>✕</Text>
+                </Pressable>
+              ) : null}
+            </View>
           </View>
-        </View>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+          <View style={styles.glass}>
+            <BlurView
+              intensity={28}
+              tint="light"
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.glassInner}>
+              <Text style={styles.phoneIcon}>••</Text>
+              <TextInput
+                style={styles.phoneInput}
+                placeholder="Password (min 6)"
+                placeholderTextColor="rgba(70,60,100,0.45)"
+                secureTextEntry
+                value={password}
+                onChangeText={setPassword}
+                autoComplete="password"
+                textContentType="password"
+                onFocus={() => {
+                  setTimeout(
+                    () => scrollRef.current?.scrollToEnd({ animated: true }),
+                    80,
+                  );
+                }}
+              />
+            </View>
+          </View>
 
-        {showServer ? (
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+
           <View style={styles.serverBox}>
-            <Text style={styles.serverLabel}>API сервер (публичный URL)</Text>
+            <Text style={styles.serverLabel}>
+              API сервер (публичный URL приложения)
+            </Text>
             <TextInput
               style={styles.serverInput}
               autoCapitalize="none"
               autoCorrect={false}
+              keyboardType="url"
               value={server}
-              onChangeText={setServer}
-              placeholder="https://…"
+              onChangeText={(t) => {
+                setServer(t);
+                setServerSaved(false);
+              }}
+              placeholder="https://your-app.cursor.app"
               placeholderTextColor="rgba(70,60,100,0.4)"
+              onFocus={() => {
+                setTimeout(
+                  () => scrollRef.current?.scrollToEnd({ animated: true }),
+                  80,
+                );
+              }}
             />
+            {needsPublicServer ? (
+              <Text style={styles.serverHint}>
+                На телефоне localhost не работает. Вставь URL опубликованного
+                Pulse и нажми «Сохранить».
+              </Text>
+            ) : null}
             <Pressable
               onPress={() => {
-                void setStoredApiBase(server.trim() || null);
+                void setStoredApiBase(server.trim() || null).then(() => {
+                  setServerSaved(true);
+                });
               }}
             >
-              <Text style={styles.serverSave}>Сохранить адрес</Text>
+              <Text style={styles.serverSave}>
+                {serverSaved ? "Адрес сохранён ✓" : "Сохранить адрес"}
+              </Text>
             </Pressable>
           </View>
-        ) : null}
 
-        <Pressable
-          disabled={!canContinue}
-          onPress={() => {
-            void setStoredApiBase(server.trim() || null);
-            onContinue(phone.trim(), country.dial);
-          }}
-          style={({ pressed }) => [
-            styles.ctaWrap,
-            (!canContinue || pressed) && { opacity: 0.72 },
-          ]}
-        >
+          <Pressable
+            disabled={!canContinue}
+            onPress={() => {
+              void setStoredApiBase(server.trim() || null);
+              onContinue(phone.trim(), country.dial, password.trim());
+            }}
+            style={({ pressed }) => [
+              styles.ctaWrap,
+              (!canContinue || pressed) && { opacity: 0.72 },
+            ]}
+          >
+            <LinearGradient
+              colors={["#b9a0ff", "#8ee6c4"]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={styles.cta}
+            >
+              <Text style={styles.ctaText}>
+                {busy ? "…" : "Continue  →"}
+              </Text>
+            </LinearGradient>
+          </Pressable>
+
+          <Text style={styles.legal}>
+            By continuing, you agree to our{" "}
+            <Text style={styles.link}>Terms</Text> and{" "}
+            <Text style={styles.link}>Privacy Policy</Text>.{"\n"}
+            Your number is secure and won’t be shared.
+          </Text>
+
           <LinearGradient
-            colors={["#b9a0ff", "#8ee6c4"]}
+            colors={[
+              "transparent",
+              "rgba(180,160,255,0.35)",
+              "rgba(140,230,200,0.45)",
+            ]}
             start={{ x: 0, y: 0.5 }}
             end={{ x: 1, y: 0.5 }}
-            style={styles.cta}
-          >
-            <Text style={styles.ctaText}>
-              {busy ? "…" : "Continue  →"}
-            </Text>
-          </LinearGradient>
-        </Pressable>
-
-        <Text style={styles.legal}>
-          By continuing, you agree to our{" "}
-          <Text style={styles.link}>Terms</Text> and{" "}
-          <Text style={styles.link}>Privacy Policy</Text>.{"\n"}
-          Your number is secure and won’t be shared.
-        </Text>
-      </View>
-
-      <LinearGradient
-        colors={["transparent", "rgba(180,160,255,0.35)", "rgba(140,230,200,0.45)"]}
-        start={{ x: 0, y: 0.5 }}
-        end={{ x: 1, y: 0.5 }}
-        style={[styles.waveLine, { marginBottom: Math.max(insets.bottom, 16) }]}
-      />
+            style={styles.waveLine}
+          />
+        </ScrollView>
+      </KeyboardAvoidingView>
 
       <Modal visible={pickerOpen} animationType="slide" transparent>
         <Pressable style={styles.modalBg} onPress={() => setPickerOpen(false)}>
@@ -202,11 +301,13 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#f3eefc" },
+  flex: { flex: 1 },
   content: {
-    flex: 1,
     paddingHorizontal: 28,
-    justifyContent: "center",
+    paddingTop: 12,
     gap: 14,
+    flexGrow: 1,
+    justifyContent: "center",
   },
   logoWrap: { alignItems: "center", marginBottom: 18, gap: 6 },
   bubble: {
@@ -313,6 +414,11 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   serverLabel: { fontSize: 12, color: "rgba(70,60,100,0.65)" },
+  serverHint: {
+    fontSize: 12,
+    color: "#c4475a",
+    lineHeight: 16,
+  },
   serverInput: {
     borderRadius: 12,
     borderWidth: 1,
@@ -331,6 +437,7 @@ const styles = StyleSheet.create({
   waveLine: {
     height: 3,
     marginHorizontal: 40,
+    marginTop: 10,
     borderRadius: 2,
     opacity: 0.7,
   },

@@ -2,12 +2,19 @@ import { z } from "zod";
 import { sql } from "@/lib/db";
 import { id } from "@/lib/ids";
 import { audit } from "@/lib/audit";
-import { createSession } from "@/lib/mobile-auth";
+import {
+  createSession,
+  hashPassword,
+  verifyPassword,
+} from "@/lib/mobile-auth";
 import { ensureWelcomeConversation } from "@/lib/session";
+import { clientKey, rateLimit } from "@/lib/rate-limit";
 
 const schema = z.object({
   phone: z.string().trim().min(8).max(20),
   countryCode: z.string().trim().min(1).max(8).optional(),
+  /** Required proof of ownership — phone alone never issues a session. */
+  password: z.string().min(6).max(128),
   displayName: z.string().trim().min(1).max(80).optional(),
 });
 
@@ -21,6 +28,17 @@ function normalizePhone(raw: string, countryCode?: string): string | null {
 }
 
 export async function POST(request: Request) {
+  const limited = rateLimit(`phone:${clientKey(request)}`, 8, 60_000);
+  if (!limited.ok) {
+    return Response.json(
+      { error: "rate_limited" },
+      {
+        status: 429,
+        headers: { "retry-after": String(limited.retryAfterSec) },
+      },
+    );
+  }
+
   let json: unknown;
   try {
     json = await request.json();
@@ -38,14 +56,28 @@ export async function POST(request: Request) {
     return Response.json({ error: "invalid_phone" }, { status: 400 });
   }
 
+  const phoneLimited = rateLimit(`phone-num:${phone}`, 5, 60_000);
+  if (!phoneLimited.ok) {
+    return Response.json(
+      { error: "rate_limited" },
+      {
+        status: 429,
+        headers: { "retry-after": String(phoneLimited.retryAfterSec) },
+      },
+    );
+  }
+
   const existing = await sql<{
     id: string;
     display_name: string;
     email: string | null;
     phone: string | null;
-  }>(`SELECT id, display_name, email, phone FROM profiles WHERE phone = $1`, [
-    phone,
-  ]);
+    password_hash: string | null;
+  }>(
+    `SELECT id, display_name, email, phone, password_hash
+     FROM profiles WHERE phone = $1`,
+    [phone],
+  );
 
   let userId: string;
   let displayName: string;
@@ -53,9 +85,20 @@ export async function POST(request: Request) {
   let created = false;
 
   if (existing[0]) {
-    userId = existing[0].id;
-    displayName = existing[0].display_name;
-    email = existing[0].email;
+    const row = existing[0];
+    if (!row.password_hash) {
+      return Response.json(
+        { error: "password_required" },
+        { status: 401 },
+      );
+    }
+    const ok = await verifyPassword(parsed.data.password, row.password_hash);
+    if (!ok) {
+      return Response.json({ error: "invalid_credentials" }, { status: 401 });
+    }
+    userId = row.id;
+    displayName = row.display_name;
+    email = row.email;
     await sql(`UPDATE profiles SET last_seen_at = NOW() WHERE id = $1`, [
       userId,
     ]);
@@ -63,12 +106,12 @@ export async function POST(request: Request) {
   } else {
     userId = id("usr");
     displayName =
-      parsed.data.displayName?.trim() ||
-      `User ${phone.slice(-4)}`;
+      parsed.data.displayName?.trim() || `User ${phone.slice(-4)}`;
+    const passwordHash = await hashPassword(parsed.data.password);
     await sql(
-      `INSERT INTO profiles (id, display_name, email, phone)
-       VALUES ($1, $2, NULL, $3)`,
-      [userId, displayName, phone],
+      `INSERT INTO profiles (id, display_name, email, phone, password_hash)
+       VALUES ($1, $2, NULL, $3, $4)`,
+      [userId, displayName, phone, passwordHash],
     );
     await ensureWelcomeConversation(userId, displayName);
     await audit(userId, "auth.phone_register");

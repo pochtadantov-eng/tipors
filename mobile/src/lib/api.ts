@@ -8,7 +8,10 @@ function bundledApiBase(): string {
   const extra = Constants.expoConfig?.extra as { apiUrl?: string } | undefined;
   const fromExtra = extra?.apiUrl?.trim();
   const fromEnv = process.env.EXPO_PUBLIC_API_URL?.trim();
-  return (fromExtra || fromEnv || "http://127.0.0.1:3847").replace(/\/$/, "");
+  // Never default to loopback on a real device — it always fails.
+  const fallback =
+    typeof __DEV__ !== "undefined" && __DEV__ ? "http://127.0.0.1:3847" : "";
+  return (fromExtra || fromEnv || fallback).replace(/\/$/, "");
 }
 
 let cachedOverride: string | null | undefined;
@@ -39,6 +42,10 @@ export function getApiBase(): string {
   return (cachedOverride || bundledApiBase()).replace(/\/$/, "");
 }
 
+export function isLoopbackApi(url: string): boolean {
+  return /^(https?:\/\/)?(127\.0\.0\.1|localhost)(:|\/|$)/i.test(url.trim());
+}
+
 export async function getToken(): Promise<string | null> {
   return SecureStore.getItemAsync(TOKEN_KEY);
 }
@@ -57,6 +64,12 @@ export async function api<T>(
 ): Promise<T> {
   const token = await getToken();
   const base = await resolveApiBase();
+  if (!base || isLoopbackApi(base)) {
+    throw new Error(
+      `Сервер недоступен (${base || "не задан"}). Укажи публичный URL API ниже и сохрани.`,
+    );
+  }
+
   const headers = new Headers(init.headers);
   headers.set("accept", "application/json");
   if (token) headers.set("authorization", `Bearer ${token}`);

@@ -1,10 +1,22 @@
 import { listMessages } from "@/lib/messages";
 import { assertMember, requireUser } from "@/lib/session";
+import { clientKey, rateLimit } from "@/lib/rate-limit";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 /** SSE stream: polls membership-scoped messages. Fine for ~1k users on one conversation. */
 export async function GET(request: Request, ctx: Ctx) {
+  const limited = rateLimit(`sse:${clientKey(request)}`, 20, 60_000);
+  if (!limited.ok) {
+    return Response.json(
+      { error: "rate_limited" },
+      {
+        status: 429,
+        headers: { "retry-after": String(limited.retryAfterSec) },
+      },
+    );
+  }
+
   const user = await requireUser(request);
   if (user instanceof Response) return user;
 

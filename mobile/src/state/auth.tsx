@@ -13,7 +13,11 @@ import type { User } from "../lib/types";
 type AuthCtx = {
   user: User | null;
   ready: boolean;
-  continueWithPhone: (phone: string, countryDial: string) => Promise<void>;
+  continueWithPhone: (
+    phone: string,
+    countryDial: string,
+    password: string,
+  ) => Promise<void>;
   logout: () => Promise<void>;
 };
 
@@ -42,10 +46,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const continueWithPhone = useCallback(
-    async (phone: string, countryDial: string) => {
+    async (phone: string, countryDial: string, password: string) => {
       const data = await api<{ token: string; user: User }>("/api/auth/phone", {
         method: "POST",
-        body: JSON.stringify({ phone, countryCode: countryDial }),
+        body: JSON.stringify({
+          phone,
+          countryCode: countryDial,
+          password,
+        }),
       });
       await setToken(data.token);
       setUser(data.user);
@@ -54,6 +62,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    try {
+      await api<{ ok: boolean }>("/api/auth/logout", { method: "POST" });
+    } catch {
+      /* still clear local session */
+    }
     await setToken(null);
     setUser(null);
   }, []);

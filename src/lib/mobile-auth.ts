@@ -34,6 +34,20 @@ export async function createSession(userId: string): Promise<string> {
   return token;
 }
 
+/** Revoke the Bearer session on logout. Returns true if a row was deleted. */
+export async function revokeSession(
+  authorization: string | null,
+): Promise<boolean> {
+  if (!authorization?.startsWith("Bearer ")) return false;
+  const token = authorization.slice("Bearer ".length).trim();
+  if (!token) return false;
+  const rows = await sql<{ id: string }>(
+    `DELETE FROM sessions WHERE token_hash = $1 RETURNING id`,
+    [hashToken(token)],
+  );
+  return rows.length > 0;
+}
+
 export async function userFromBearer(
   authorization: string | null,
 ): Promise<{

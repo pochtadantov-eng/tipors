@@ -35,27 +35,31 @@ export async function POST(request: Request) {
     return Response.json({ error: "invalid_body" }, { status: 400 });
   }
 
-  const conversationId = id("cnv");
-  const title = parsed.data.title ?? "Новый чат";
-  const members = Array.from(new Set([user.id, ...parsed.data.memberIds]));
-
-  await sql(
-    `INSERT INTO conversations (id, kind, title, created_by) VALUES ($1, $2, $3, $4)`,
-    [conversationId, members.length > 2 ? "group" : "dm", title, user.id],
-  );
-
-  for (const memberId of members) {
-    const exists = await sql(`SELECT 1 FROM profiles WHERE id = $1`, [memberId]);
-    if (exists.length === 0 && memberId !== user.id) continue;
-    await sql(
-      `INSERT INTO conversation_members (conversation_id, user_id) VALUES ($1, $2)
-       ON CONFLICT DO NOTHING`,
-      [conversationId, memberId],
+  // Other people cannot be added without their consent. Creator-only for now;
+  // invites / accept flow can join members later.
+  if (parsed.data.memberIds.length > 0) {
+    return Response.json(
+      { error: "member_consent_required" },
+      { status: 403 },
     );
   }
 
+  const conversationId = id("cnv");
+  const title = parsed.data.title ?? "Новый чат";
+
+  await sql(
+    `INSERT INTO conversations (id, kind, title, created_by) VALUES ($1, $2, $3, $4)`,
+    [conversationId, "group", title, user.id],
+  );
+
+  await sql(
+    `INSERT INTO conversation_members (conversation_id, user_id) VALUES ($1, $2)
+     ON CONFLICT DO NOTHING`,
+    [conversationId, user.id],
+  );
+
   await audit(user.id, "conversation.created", "conversation", conversationId, {
-    memberCount: members.length,
+    memberCount: 1,
   });
 
   return Response.json({ id: conversationId }, { status: 201 });
