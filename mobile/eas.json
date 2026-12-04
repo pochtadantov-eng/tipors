@@ -14,7 +14,7 @@
     "preview": {
       "distribution": "internal",
       "ios": {
-        "enterpriseProvisioning": "adhoc"
+        "resourceClass": "m-medium"
       }
     },
     "production": {

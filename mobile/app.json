@@ -35,11 +35,7 @@
       "expo-status-bar"
     ],
     "extra": {
-      "eas": {
-        "projectId": "REPLACE_WITH_EAS_PROJECT_ID"
-      },
       "apiUrl": "http://127.0.0.1:3847"
-    },
-    "owner": "REPLACE_WITH_EXPO_USERNAME"
+    }
   }
 }

@@ -1,0 +1,111 @@
+name: iOS IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: EAS build profile
+        required: true
+        default: preview
+        type: choice
+        options:
+          - preview
+          - production
+  push:
+    tags:
+      - "ios-*"
+
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eas-ios:
+    name: EAS iOS (.ipa)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require EXPO_TOKEN
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Missing EXPO_TOKEN. Add an Expo access token at https://expo.dev/settings/access-tokens then set it as a GitHub Actions secret on this repo."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install JS deps
+        run: npm ci --legacy-peer-deps
+
+      - name: Setup EAS
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Ensure EAS project
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if ! node -e "const a=require('./app.json'); const id=a?.expo?.extra?.eas?.projectId; if(!id||String(id).startsWith('REPLACE')) process.exit(1)"; then
+            echo "Linking a new EAS project…"
+            npx eas-cli@latest init --non-interactive --force
+          fi
+          npx eas-cli@latest project:info
+
+      - name: Build iOS IPA
+        id: build
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          PROFILE="${{ github.event.inputs.profile || 'preview' }}"
+          # --wait blocks until EAS finishes; JSON includes the artifact URL for .ipa
+          npx eas-cli@latest build \
+            --platform ios \
+            --profile "$PROFILE" \
+            --non-interactive \
+            --wait \
+            --json | tee /tmp/eas-build.json
+
+          ARTIFACT_URL=$(node -e '
+            const fs=require("fs");
+            const raw=fs.readFileSync("/tmp/eas-build.json","utf8").trim();
+            let data;
+            try { data=JSON.parse(raw); } catch {
+              const lines=raw.split(/\n/).filter(Boolean);
+              data=JSON.parse(lines[lines.length-1]);
+            }
+            const build=Array.isArray(data)?data[0]:data;
+            const url=build?.artifacts?.buildUrl || build?.artifacts?.applicationArchiveUrl || "";
+            if(!url){ console.error("No IPA URL in EAS response"); process.exit(1); }
+            console.log(url);
+          ')
+          echo "artifact_url=$ARTIFACT_URL" >> "$GITHUB_OUTPUT"
+          echo "IPA: $ARTIFACT_URL"
+
+      - name: Download IPA
+        env:
+          ARTIFACT_URL: ${{ steps.build.outputs.artifact_url }}
+        run: |
+          mkdir -p /tmp/ipa-out
+          curl -fsSL "$ARTIFACT_URL" -o /tmp/ipa-out/pulse.ipa
+          ls -lh /tmp/ipa-out/pulse.ipa
+          file /tmp/ipa-out/pulse.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-ios-ipa
+          path: /tmp/ipa-out/pulse.ipa
+          if-no-files-found: error
+          retention-days: 14

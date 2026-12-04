@@ -1,10 +1,19 @@
-# iOS IPA (опционально, позже)
+# iOS IPA
 
-Сейчас в GitHub Actions крутится обычный **CI** (сборка API + typecheck mobile) — без Apple-секретов.
+Реальный `.ipa` для устройства собирается через **EAS** и требует:
 
-Когда понадобится именно `.ipa`:
-1. Expo account + `EXPO_TOKEN` в GitHub Secrets
-2. `eas build --platform ios` (см. раньше / Expo docs)
-3. Apple Developer Program
+1. **Expo** — access token → GitHub Actions secret `EXPO_TOKEN`  
+   https://expo.dev/settings/access-tokens  
+   Repo: `pochtadantov-eng/tipors` → Settings → Secrets and variables → Actions
+2. **Apple Developer Program** (платный) — сертификат + provisioning. Один раз локально:
+   ```bash
+   cd mobile
+   npx eas-cli login
+   npx eas-cli build -p ios --profile preview
+   ```
+   Войти в Apple, когда спросит — credentials сохранятся на Expo.
+3. Запустить workflow **iOS IPA** (Actions → iOS IPA → Run workflow) или тег `ios-*`.
 
-Для «просто прогнать Actions» достаточно workflow `.github/workflows/ci.yml`.
+Готовый файл появится в **Artifacts** прогона (`pulse-ios-ipa`).
+
+Без Apple Developer Program installable IPA сделать нельзя (ограничение Apple, не Expo).
