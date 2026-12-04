@@ -7,8 +7,46 @@ export type MaleFigureHandle = {
   genitals: THREE.Group
 }
 
+function bakeSkinned(root: THREE.Object3D, material: THREE.Material) {
+  const toReplace: THREE.SkinnedMesh[] = []
+  root.traverse((obj) => {
+    if ((obj as THREE.SkinnedMesh).isSkinnedMesh) {
+      toReplace.push(obj as THREE.SkinnedMesh)
+    }
+  })
+
+  for (const skinned of toReplace) {
+    // Geometry is already in bind pose — use a static mesh to avoid skinning artifacts
+    const geo = skinned.geometry.clone()
+    geo.computeVertexNormals()
+    const mesh = new THREE.Mesh(geo, material)
+    mesh.name = skinned.name || 'body-part'
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    mesh.position.copy(skinned.position)
+    mesh.quaternion.copy(skinned.quaternion)
+    mesh.scale.copy(skinned.scale)
+    skinned.updateWorldMatrix(true, false)
+    if (skinned.parent) {
+      skinned.parent.add(mesh)
+      skinned.parent.remove(skinned)
+    }
+  }
+
+  // Non-skinned meshes
+  root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh && !(obj as THREE.SkinnedMesh).isSkinnedMesh) {
+      const mesh = obj as THREE.Mesh
+      mesh.material = material
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      mesh.geometry.computeVertexNormals()
+    }
+  })
+}
+
 /**
- * MakeHuman CC0 male body + real We Are Beautiful CC0 genital scan.
+ * MakeHuman CC0 male body + clean organic anatomy (scan removed — it caused artifacts).
  */
 export async function createMaleFigure(): Promise<MaleFigureHandle> {
   const root = new THREE.Group()
@@ -22,18 +60,19 @@ export async function createMaleFigure(): Promise<MaleFigureHandle> {
   const skin = 0xc68642
   const skinMat = new THREE.MeshStandardMaterial({
     color: skin,
-    roughness: 0.55,
-    metalness: 0.04,
+    roughness: 0.52,
+    metalness: 0.03,
+    flatShading: false,
   })
 
+  bakeSkinned(body, skinMat)
+
+  // Drop skeleton helpers / empty bones clutter
+  const kill: THREE.Object3D[] = []
   body.traverse((obj) => {
-    if ((obj as THREE.Mesh).isMesh) {
-      const mesh = obj as THREE.Mesh
-      mesh.castShadow = true
-      mesh.receiveShadow = true
-      mesh.material = skinMat
-    }
+    if ((obj as THREE.Bone).isBone || obj.type === 'Bone') kill.push(obj)
   })
+  for (const b of kill) b.removeFromParent()
 
   body.updateMatrixWorld(true)
   const box = new THREE.Box3().setFromObject(body)
@@ -50,12 +89,9 @@ export async function createMaleFigure(): Promise<MaleFigureHandle> {
   const fitted = new THREE.Box3().setFromObject(body)
   const height = fitted.max.y - fitted.min.y
 
-  // Empirically measured pubic front on this MakeHuman mesh (fitted coords):
-  // ~ (0, 0.92, -0.024). Push base slightly into the torso so it doesn't float.
   const genitals = await createGenitals(skin)
-  // Pubic front of this mesh ≈ y=0.92, z=-0.024; bury the truncated base into the torso
-  genitals.position.set(0, fitted.min.y + height * 0.508, -0.028)
-  genitals.rotation.set(0, 0, 0)
+  // Pubic front on fitted mesh ≈ (0, 0.94, -0.017)
+  genitals.position.set(0, fitted.min.y + height * 0.52, -0.02)
   root.add(genitals)
 
   return { root, genitals }

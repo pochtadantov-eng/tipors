@@ -10,7 +10,7 @@ app.innerHTML = `
     <header>
       <p class="eyebrow">3D Viewer · 18+</p>
       <h1>Male Figure</h1>
-      <p class="hint">Тело MakeHuman CC0 + реальный 3D-скан анатомии (We Are Beautiful CC0). Тяни — вращение · колесо — зум</p>
+      <p class="hint">Тело MakeHuman CC0 + чистая анатомия. Тяни — вращение · колесо — зум</p>
       <p id="status" class="status">Загрузка модели…</p>
     </header>
     <div class="controls">
@@ -34,36 +34,39 @@ const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: true,
   alpha: false,
+  powerPreference: 'high-performance',
 })
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
 renderer.toneMapping = THREE.ACESFilmicToneMapping
-renderer.toneMappingExposure = 1.15
+renderer.toneMappingExposure = 1.05
 renderer.outputColorSpace = THREE.SRGBColorSpace
 
 const scene = new THREE.Scene()
 scene.background = new THREE.Color(0x1a1410)
-scene.fog = new THREE.Fog(0x1a1410, 6, 14)
+scene.fog = new THREE.Fog(0x1a1410, 7, 16)
 
 const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 50)
-camera.position.set(0.9, 1.0, 1.8)
+camera.position.set(0.85, 1.0, 1.7)
 
 const controls = new OrbitControls(camera, canvas)
-controls.target.set(0, 0.9, 0)
+controls.target.set(0, 0.92, 0)
 controls.enableDamping = true
-controls.minDistance = 1.2
+controls.minDistance = 1.1
 controls.maxDistance = 8
 controls.maxPolarAngle = Math.PI * 0.92
 controls.update()
 
-const hemi = new THREE.HemisphereLight(0xffe8d6, 0x3a2a1c, 0.75)
+const hemi = new THREE.HemisphereLight(0xffe8d6, 0x2a221c, 0.85)
 scene.add(hemi)
 
-const key = new THREE.DirectionalLight(0xfff0e0, 1.45)
-key.position.set(2.5, 4, 2)
+const key = new THREE.DirectionalLight(0xfff2e4, 1.15)
+key.position.set(2.2, 4.2, 2.4)
 key.castShadow = true
 key.shadow.mapSize.set(2048, 2048)
+key.shadow.bias = -0.00025
+key.shadow.normalBias = 0.035
 key.shadow.camera.near = 0.5
 key.shadow.camera.far = 14
 key.shadow.camera.left = -3
@@ -72,32 +75,25 @@ key.shadow.camera.top = 3
 key.shadow.camera.bottom = -3
 scene.add(key)
 
-const fill = new THREE.DirectionalLight(0xb8c8ff, 0.45)
-fill.position.set(-2, 2, -1)
+const fill = new THREE.DirectionalLight(0xc8d4ff, 0.4)
+fill.position.set(-2.2, 2.2, -1.2)
 scene.add(fill)
 
-const rim = new THREE.DirectionalLight(0xffccaa, 0.35)
-rim.position.set(0, 1.5, -3)
+const rim = new THREE.DirectionalLight(0xffd0b0, 0.3)
+rim.position.set(0, 1.8, -3)
 scene.add(rim)
 
 const floor = new THREE.Mesh(
   new THREE.CircleGeometry(4, 64),
   new THREE.MeshStandardMaterial({
     color: 0x2a221c,
-    roughness: 0.9,
-    metalness: 0.05,
+    roughness: 0.92,
+    metalness: 0.04,
   }),
 )
 floor.rotation.x = -Math.PI / 2
 floor.receiveShadow = true
 scene.add(floor)
-
-const spot = new THREE.SpotLight(0xffddbb, 14, 12, Math.PI / 5, 0.45, 1.2)
-spot.position.set(0, 4.5, 1.5)
-spot.target.position.set(0, 0.9, 0)
-spot.castShadow = true
-scene.add(spot)
-scene.add(spot.target)
 
 const scaleInput = document.querySelector<HTMLInputElement>('#scale')!
 const spinInput = document.querySelector<HTMLInputElement>('#spin')!
@@ -113,13 +109,12 @@ spinInput.addEventListener('change', () => {
 
 scaleInput.addEventListener('input', () => {
   if (!genitals) return
-  const s = Number(scaleInput.value) / 100
-  genitals.scale.setScalar(s)
+  genitals.scale.setScalar(Number(scaleInput.value) / 100)
 })
 
 resetBtn.addEventListener('click', () => {
-  camera.position.set(0.9, 1.0, 1.8)
-  controls.target.set(0, 0.9, 0)
+  camera.position.set(0.85, 1.0, 1.7)
+  controls.target.set(0, 0.92, 0)
   controls.update()
 })
 
@@ -137,9 +132,7 @@ const clock = new THREE.Clock()
 
 function frame() {
   const dt = clock.getDelta()
-  if (spinning && figure) {
-    figure.rotation.y += dt * 0.35
-  }
+  if (spinning && figure) figure.rotation.y += dt * 0.3
   controls.update()
   renderer.render(scene, camera)
   requestAnimationFrame(frame)
@@ -151,7 +144,7 @@ createMaleFigure()
     figure = root
     genitals = g
     scene.add(root)
-    statusEl.textContent = 'Готово · тело MakeHuman + скан We Are Beautiful'
+    statusEl.textContent = 'Готово · тело MakeHuman + анатомия'
   })
   .catch((err: unknown) => {
     console.error(err)

@@ -2,9 +2,9 @@
 
 Интерактивный просмотрщик мужской 3D-фигуры на Three.js.
 
-Тело — **MakeHuman / Innerscene adult male** (**CC0**). Анатомия — **реальный 3D-скан** We Are Beautiful 127818-PSRX-1 (**CC0**), не процедурная геометрия. **18+**.
+Тело — **MakeHuman / Innerscene adult male** (**CC0**). Анатомия — чистая органическая геометрия (скан давал артефакты на стыке). **18+**.
 
-См. `public/models/ATTRIBUTION.md`.
+Исходный скан We Are Beautiful остаётся в `public/models/` (см. ATTRIBUTION.md), но в сцене не используется.
 
 ## Запуск
 
