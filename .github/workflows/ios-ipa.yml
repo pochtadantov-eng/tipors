@@ -1,42 +1,54 @@
-name: iOS IPA
+name: Build iOS IPA
 
+# Same pattern as keeprs/sms: unsigned device .ipa on macOS for Sideloadly / AltStore.
 on:
-  workflow_dispatch:
-    inputs:
-      profile:
-        description: EAS build profile
-        required: true
-        default: preview
-        type: choice
-        options:
-          - preview
-          - production
   push:
-    tags:
-      - "ios-*"
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/ios-ipa.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
 
 concurrency:
   group: ios-ipa-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  eas-ios:
-    name: EAS iOS (.ipa)
-    runs-on: ubuntu-latest
+  build:
+    name: Build unsigned .ipa on macOS
+    runs-on: macos-15
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: mobile
+
     steps:
       - uses: actions/checkout@v4
 
-      - name: Require EXPO_TOKEN
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      - name: Select Xcode 16.x (iOS 18 SDK) for sideload compatibility
         run: |
-          if [ -z "$EXPO_TOKEN" ]; then
-            echo "::error::Missing EXPO_TOKEN. Add an Expo access token at https://expo.dev/settings/access-tokens then set it as a GitHub Actions secret on this repo."
-            exit 1
+          ls -d /Applications/Xcode*.app || true
+          SELECTED=""
+          for CAND in \
+            /Applications/Xcode_16.4.app \
+            /Applications/Xcode_16.3.app \
+            /Applications/Xcode_16.2.app \
+            /Applications/Xcode_16.1.app \
+            /Applications/Xcode_16.0.app \
+            /Applications/Xcode_16.app
+          do
+            if [ -d "$CAND" ]; then SELECTED="$CAND"; break; fi
+          done
+          if [ -z "$SELECTED" ]; then
+            SELECTED=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1 || true)
           fi
+          echo "Using ${SELECTED:-default Xcode}"
+          if [ -n "$SELECTED" ]; then sudo xcode-select -s "$SELECTED/Contents/Developer"; fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version || true
 
       - uses: actions/setup-node@v4
         with:
@@ -47,65 +59,84 @@ jobs:
       - name: Install JS deps
         run: npm ci --legacy-peer-deps
 
-      - name: Setup EAS
-        uses: expo/expo-github-action@v8
-        with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
-
-      - name: Ensure EAS project
+      - name: Prebuild native iOS project
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: |
-          if ! node -e "const a=require('./app.json'); const id=a?.expo?.extra?.eas?.projectId; if(!id||String(id).startsWith('REPLACE')) process.exit(1)"; then
-            echo "Linking a new EAS project…"
-            npx eas-cli@latest init --non-interactive --force
-          fi
-          npx eas-cli@latest project:info
+          CI: "1"
+          EXPO_NO_TELEMETRY: "1"
+        run: npx expo prebuild --platform ios --non-interactive --clean
 
-      - name: Build iOS IPA
-        id: build
+      - name: Install CocoaPods
+        run: |
+          cd ios
+          pod install --repo-update
+
+      - name: Build .app (unsigned, Release, device)
+        run: |
+          set -euo pipefail
+          cd ios
+          WORKSPACE=$(ls -d *.xcworkspace | head -1)
+          SCHEME="${WORKSPACE%.xcworkspace}"
+          echo "workspace=$WORKSPACE scheme=$SCHEME"
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            ONLY_ACTIVE_ARCH=NO \
+            IPHONEOS_DEPLOYMENT_TARGET=15.1 \
+            build
+
+      - name: Repackage .app into unsigned .ipa
+        run: |
+          set -euo pipefail
+          APP=$(find "$RUNNER_TEMP/DerivedData/Build/Products" -name '*.app' -type d | head -1)
+          test -n "$APP"
+          echo "Using app: $APP"
+          ls -lh "$APP"
+
+          rm -rf "$RUNNER_TEMP/Payload"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/Payload/"
+
+          # Ad-hoc sign so some sideload tools accept the archive before re-sign.
+          APP_IN_PAYLOAD=$(ls -d "$RUNNER_TEMP/Payload"/*.app | head -1)
+          codesign -f -s - --deep --preserve-metadata=identifier,entitlements,flags "$APP_IN_PAYLOAD" || \
+            codesign -f -s - --deep "$APP_IN_PAYLOAD" || true
+          codesign -dv "$APP_IN_PAYLOAD" 2>&1 | head -20 || true
+
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          (
+            cd "$RUNNER_TEMP"
+            zip -qry Pulse-unsigned.ipa Payload
+          )
+          cp "$RUNNER_TEMP/Pulse-unsigned.ipa" "$GITHUB_WORKSPACE/artifacts/Pulse-unsigned.ipa"
+          ls -lh "$GITHUB_WORKSPACE/artifacts/Pulse-unsigned.ipa"
+          unzip -l "$GITHUB_WORKSPACE/artifacts/Pulse-unsigned.ipa" | head -20
+
+      - name: Publish .ipa to GitHub Release
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .
         run: |
-          PROFILE="${{ github.event.inputs.profile || 'preview' }}"
-          # --wait blocks until EAS finishes; JSON includes the artifact URL for .ipa
-          npx eas-cli@latest build \
-            --platform ios \
-            --profile "$PROFILE" \
-            --non-interactive \
-            --wait \
-            --json | tee /tmp/eas-build.json
+          set -euo pipefail
+          IPA=artifacts/Pulse-unsigned.ipa
+          TAG=latest-ipa
+          gh release delete "$TAG" --cleanup-tag --yes -R "$GITHUB_REPOSITORY" || true
+          gh release create "$TAG" "$IPA" -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Pulse iOS #${{ github.run_number }} (${GITHUB_SHA::7})" \
+            --notes "Неподписанный .ipa для Sideloadly / AltStore / ESign. Коммит: $GITHUB_SHA"
+          echo "Download: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/Pulse-unsigned.ipa"
 
-          ARTIFACT_URL=$(node -e '
-            const fs=require("fs");
-            const raw=fs.readFileSync("/tmp/eas-build.json","utf8").trim();
-            let data;
-            try { data=JSON.parse(raw); } catch {
-              const lines=raw.split(/\n/).filter(Boolean);
-              data=JSON.parse(lines[lines.length-1]);
-            }
-            const build=Array.isArray(data)?data[0]:data;
-            const url=build?.artifacts?.buildUrl || build?.artifacts?.applicationArchiveUrl || "";
-            if(!url){ console.error("No IPA URL in EAS response"); process.exit(1); }
-            console.log(url);
-          ')
-          echo "artifact_url=$ARTIFACT_URL" >> "$GITHUB_OUTPUT"
-          echo "IPA: $ARTIFACT_URL"
-
-      - name: Download IPA
-        env:
-          ARTIFACT_URL: ${{ steps.build.outputs.artifact_url }}
-        run: |
-          mkdir -p /tmp/ipa-out
-          curl -fsSL "$ARTIFACT_URL" -o /tmp/ipa-out/pulse.ipa
-          ls -lh /tmp/ipa-out/pulse.ipa
-          file /tmp/ipa-out/pulse.ipa
-
-      - name: Upload IPA artifact
+      - name: Upload .ipa as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pulse-ios-ipa
-          path: /tmp/ipa-out/pulse.ipa
+          name: Pulse-unsigned-ipa
+          path: artifacts/Pulse-unsigned.ipa
           if-no-files-found: error
           retention-days: 14

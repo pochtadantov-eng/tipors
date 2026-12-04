@@ -1,19 +1,13 @@
 # iOS IPA
 
-Реальный `.ipa` для устройства собирается через **EAS** и требует:
+GitHub Actions собирает **неподписанный** device `.ipa` так же, как в `keeprs` / `sms`:
 
-1. **Expo** — access token → GitHub Actions secret `EXPO_TOKEN`  
-   https://expo.dev/settings/access-tokens  
-   Repo: `pochtadantov-eng/tipors` → Settings → Secrets and variables → Actions
-2. **Apple Developer Program** (платный) — сертификат + provisioning. Один раз локально:
-   ```bash
-   cd mobile
-   npx eas-cli login
-   npx eas-cli build -p ios --profile preview
-   ```
-   Войти в Apple, когда спросит — credentials сохранятся на Expo.
-3. Запустить workflow **iOS IPA** (Actions → iOS IPA → Run workflow) или тег `ios-*`.
+1. `expo prebuild` → нативный `ios/`
+2. `xcodebuild` с `CODE_SIGNING_ALLOWED=NO`
+3. Упаковка `Payload/*.app` → `Pulse-unsigned.ipa`
+4. Артефакт прогона + релиз `latest-ipa`
 
-Готовый файл появится в **Artifacts** прогона (`pulse-ios-ipa`).
+Скачать: Actions → Build iOS IPA → Artifacts, либо  
+https://github.com/pochtadantov-eng/tipors/releases/tag/latest-ipa
 
-Без Apple Developer Program installable IPA сделать нельзя (ограничение Apple, не Expo).
+Установка: Sideloadly / AltStore / ESign (переподпись своим Apple ID).
