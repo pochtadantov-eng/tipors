@@ -32,6 +32,19 @@ type Message = {
 
 const TOKEN_KEY = "pulse_web_token";
 
+const ERROR_TEXT: Record<string, string> = {
+  invalid_credentials: "Неверный пароль для этого номера.",
+  password_required: "Для этого номера уже задан пароль. Введите его.",
+  invalid_phone: "Номер телефона введён неверно.",
+  invalid_body: "Проверьте телефон и пароль.",
+  rate_limited: "Слишком много попыток. Попробуйте через минуту.",
+  member_consent_required: "Нельзя добавить участников без их подтверждения.",
+};
+
+function mapError(code: string): string {
+  return ERROR_TEXT[code] ?? code;
+}
+
 function formatTime(iso: string) {
   const d = parseISO(iso);
   if (isToday(d)) return format(d, "HH:mm");
@@ -48,7 +61,7 @@ function authHeaders(token: string | null, json = false) {
 async function readError(res: Response, fallback: string) {
   try {
     const data = (await res.json()) as { error?: string };
-    return data.error || fallback;
+    return data.error ? mapError(data.error) : fallback;
   } catch {
     return fallback;
   }

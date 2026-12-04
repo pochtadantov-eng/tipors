@@ -4,6 +4,20 @@ import * as SecureStore from "expo-secure-store";
 const TOKEN_KEY = "pulse_token";
 const API_BASE_KEY = "pulse_api_base";
 
+const ERROR_TEXT: Record<string, string> = {
+  invalid_credentials: "Неверный пароль для этого номера.",
+  password_required: "Для этого номера уже задан пароль. Введите его.",
+  invalid_phone: "Номер телефона введён неверно.",
+  invalid_body: "Проверьте телефон и пароль.",
+  rate_limited: "Слишком много попыток. Попробуйте через минуту.",
+  member_consent_required: "Нельзя добавить участников без их подтверждения.",
+};
+
+function mapError(code: string): string {
+  return ERROR_TEXT[code] ?? code;
+}
+
+
 function bundledApiBase(): string {
   const extra = Constants.expoConfig?.extra as { apiUrl?: string } | undefined;
   const fromExtra = extra?.apiUrl?.trim();
@@ -91,7 +105,7 @@ export async function api<T>(
     let detail = res.statusText;
     try {
       const j = (await res.json()) as { error?: string };
-      if (j.error) detail = j.error;
+      if (j.error) detail = mapError(j.error);
     } catch {
       /* ignore */
     }
