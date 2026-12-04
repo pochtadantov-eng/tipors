@@ -79,6 +79,16 @@ h1 {
   max-width: 22rem;
 }
 
+.status {
+  margin: 0.5rem 0 0;
+  font-size: 0.8rem;
+  color: var(--accent);
+}
+
+.status.error {
+  color: #e08070;
+}
+
 .controls {
   pointer-events: auto;
   align-self: flex-start;
