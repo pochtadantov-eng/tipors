@@ -7,6 +7,7 @@ export type SessionUser = {
   id: string;
   displayName: string;
   email: string | null;
+  phone?: string | null;
 };
 
 export async function requireUser(

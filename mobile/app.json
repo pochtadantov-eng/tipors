@@ -35,7 +35,7 @@
       "expo-status-bar"
     ],
     "extra": {
-      "apiUrl": "http://127.0.0.1:3847"
+      "apiUrl": ""
     }
   }
 }

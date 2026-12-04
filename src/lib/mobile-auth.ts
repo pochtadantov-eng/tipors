@@ -36,7 +36,12 @@ export async function createSession(userId: string): Promise<string> {
 
 export async function userFromBearer(
   authorization: string | null,
-): Promise<{ id: string; displayName: string; email: string | null } | null> {
+): Promise<{
+  id: string;
+  displayName: string;
+  email: string | null;
+  phone: string | null;
+} | null> {
   if (!authorization?.startsWith("Bearer ")) return null;
   const token = authorization.slice("Bearer ".length).trim();
   if (!token) return null;
@@ -45,8 +50,9 @@ export async function userFromBearer(
     user_id: string;
     display_name: string;
     email: string | null;
+    phone: string | null;
   }>(
-    `SELECT s.user_id, p.display_name, p.email
+    `SELECT s.user_id, p.display_name, p.email, p.phone
      FROM sessions s
      INNER JOIN profiles p ON p.id = s.user_id
      WHERE s.token_hash = $1 AND s.expires_at > NOW()`,
@@ -59,5 +65,6 @@ export async function userFromBearer(
     id: row.user_id,
     displayName: row.display_name,
     email: row.email,
+    phone: row.phone,
   };
 }

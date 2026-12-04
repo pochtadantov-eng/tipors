@@ -2,6 +2,7 @@ export type User = {
   id: string;
   displayName: string;
   email: string | null;
+  phone?: string | null;
 };
 
 export type Conversation = {

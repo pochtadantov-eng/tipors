@@ -13,8 +13,7 @@ import type { User } from "../lib/types";
 type AuthCtx = {
   user: User | null;
   ready: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string, displayName: string) => Promise<void>;
+  continueWithPhone: (phone: string, countryDial: string) => Promise<void>;
   logout: () => Promise<void>;
 };
 
@@ -42,20 +41,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })();
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const data = await api<{ token: string; user: User }>("/api/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-    });
-    await setToken(data.token);
-    setUser(data.user);
-  }, []);
-
-  const register = useCallback(
-    async (email: string, password: string, displayName: string) => {
-      const data = await api<{ token: string; user: User }>("/api/auth/register", {
+  const continueWithPhone = useCallback(
+    async (phone: string, countryDial: string) => {
+      const data = await api<{ token: string; user: User }>("/api/auth/phone", {
         method: "POST",
-        body: JSON.stringify({ email, password, displayName }),
+        body: JSON.stringify({ phone, countryCode: countryDial }),
       });
       await setToken(data.token);
       setUser(data.user);
@@ -69,8 +59,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, ready, login, register, logout }),
-    [user, ready, login, register, logout],
+    () => ({ user, ready, continueWithPhone, logout }),
+    [user, ready, continueWithPhone, logout],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

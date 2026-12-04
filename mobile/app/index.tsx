@@ -5,20 +5,16 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { Link } from "expo-router";
 import { api } from "../src/lib/api";
 import type { Conversation } from "../src/lib/types";
 import { useAuth } from "../src/state/auth";
+import { PhoneAuthScreen } from "../src/components/PhoneAuthScreen";
 
 export default function HomeScreen() {
-  const { user, ready, login, register, logout } = useAuth();
-  const [mode, setMode] = useState<"login" | "register">("login");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
+  const { user, ready, continueWithPhone, logout } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -36,74 +32,26 @@ export default function HomeScreen() {
   if (!ready) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator color="#3ecf8e" />
+        <ActivityIndicator color="#7a5bbf" />
       </View>
     );
   }
 
   if (!user) {
     return (
-      <View style={styles.auth}>
-        <Text style={styles.brand}>Pulse</Text>
-        <Text style={styles.sub}>iOS-мессенджер · IPA через GitHub Actions</Text>
-
-        {mode === "register" ? (
-          <TextInput
-            style={styles.input}
-            placeholder="Имя"
-            placeholderTextColor="#8fa399"
-            value={name}
-            onChangeText={setName}
-          />
-        ) : null}
-        <TextInput
-          style={styles.input}
-          placeholder="Email"
-          placeholderTextColor="#8fa399"
-          autoCapitalize="none"
-          keyboardType="email-address"
-          value={email}
-          onChangeText={setEmail}
-        />
-        <TextInput
-          style={styles.input}
-          placeholder="Пароль (мин. 8)"
-          placeholderTextColor="#8fa399"
-          secureTextEntry
-          value={password}
-          onChangeText={setPassword}
-        />
-
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-
-        <Pressable
-          style={styles.primary}
-          disabled={busy}
-          onPress={() => {
-            setBusy(true);
-            setError(null);
-            const run =
-              mode === "login"
-                ? login(email.trim(), password)
-                : register(email.trim(), password, name.trim() || email.split("@")[0] || "User");
-            void run
-              .catch((e: unknown) =>
-                setError(e instanceof Error ? e.message : "Ошибка"),
-              )
-              .finally(() => setBusy(false));
-          }}
-        >
-          <Text style={styles.primaryText}>
-            {busy ? "…" : mode === "login" ? "Войти" : "Регистрация"}
-          </Text>
-        </Pressable>
-
-        <Pressable onPress={() => setMode(mode === "login" ? "register" : "login")}>
-          <Text style={styles.switch}>
-            {mode === "login" ? "Создать аккаунт" : "Уже есть аккаунт — войти"}
-          </Text>
-        </Pressable>
-      </View>
+      <PhoneAuthScreen
+        busy={busy}
+        error={error}
+        onContinue={(phone, dial) => {
+          setBusy(true);
+          setError(null);
+          void continueWithPhone(phone, dial)
+            .catch((e: unknown) =>
+              setError(e instanceof Error ? e.message : "Ошибка"),
+            )
+            .finally(() => setBusy(false));
+        }}
+      />
     );
   }
 
@@ -112,19 +60,24 @@ export default function HomeScreen() {
       <View style={styles.header}>
         <View>
           <Text style={styles.brandSm}>Pulse</Text>
-          <Text style={styles.sub}>{user.displayName}</Text>
+          <Text style={styles.sub}>
+            {user.displayName}
+            {user.phone ? ` · ${user.phone}` : ""}
+          </Text>
         </View>
         <Pressable onPress={() => void logout()}>
           <Text style={styles.switch}>Выйти</Text>
         </Pressable>
       </View>
 
+      {error ? <Text style={styles.errorPad}>{error}</Text> : null}
+
       <FlatList
         data={conversations}
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ padding: 12, gap: 8 }}
         ListEmptyComponent={
-          <Text style={styles.sub}>Чатов пока нет — создай на вебе или напиши API.</Text>
+          <Text style={styles.sub}>Чатов пока нет — напиши первому в общем чате.</Text>
         }
         renderItem={({ item }) => (
           <Link href={`/chat/${item.id}`} asChild>
@@ -144,13 +97,11 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#0f1412" },
-  auth: {
+  center: {
     flex: 1,
+    alignItems: "center",
     justifyContent: "center",
-    padding: 24,
-    backgroundColor: "#0f1412",
-    gap: 10,
+    backgroundColor: "#f3eefc",
   },
   listWrap: { flex: 1, backgroundColor: "#0f1412", paddingTop: 56 },
   header: {
@@ -160,28 +111,10 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-  brand: { fontSize: 40, color: "#e8f0eb", fontWeight: "700" },
   brandSm: { fontSize: 28, color: "#e8f0eb", fontWeight: "700" },
   sub: { color: "#8fa399", marginBottom: 8 },
-  input: {
-    borderWidth: 1,
-    borderColor: "rgba(232,240,235,0.12)",
-    backgroundColor: "#171e1b",
-    color: "#e8f0eb",
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  primary: {
-    backgroundColor: "#3ecf8e",
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: "center",
-    marginTop: 6,
-  },
-  primaryText: { color: "#062216", fontWeight: "700" },
   switch: { color: "#3ecf8e", textAlign: "center", marginTop: 8 },
-  error: { color: "#e86b6b" },
+  errorPad: { color: "#e86b6b", paddingHorizontal: 16 },
   card: {
     backgroundColor: "#171e1b",
     borderRadius: 14,

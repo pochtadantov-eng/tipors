@@ -5,7 +5,7 @@ import { AuthProvider } from "../src/state/auth";
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: "#171e1b" },

@@ -2,13 +2,41 @@ import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 
 const TOKEN_KEY = "pulse_token";
+const API_BASE_KEY = "pulse_api_base";
 
-export function getApiBase(): string {
+function bundledApiBase(): string {
   const extra = Constants.expoConfig?.extra as { apiUrl?: string } | undefined;
-  return (extra?.apiUrl || process.env.EXPO_PUBLIC_API_URL || "http://127.0.0.1:3847").replace(
-    /\/$/,
-    "",
-  );
+  const fromExtra = extra?.apiUrl?.trim();
+  const fromEnv = process.env.EXPO_PUBLIC_API_URL?.trim();
+  return (fromExtra || fromEnv || "http://127.0.0.1:3847").replace(/\/$/, "");
+}
+
+let cachedOverride: string | null | undefined;
+
+export async function getStoredApiBase(): Promise<string | null> {
+  if (cachedOverride !== undefined) return cachedOverride;
+  cachedOverride = await SecureStore.getItemAsync(API_BASE_KEY);
+  return cachedOverride;
+}
+
+export async function setStoredApiBase(url: string | null): Promise<void> {
+  const cleaned = url?.trim().replace(/\/$/, "") || null;
+  cachedOverride = cleaned;
+  if (!cleaned) {
+    await SecureStore.deleteItemAsync(API_BASE_KEY);
+    return;
+  }
+  await SecureStore.setItemAsync(API_BASE_KEY, cleaned);
+}
+
+export async function resolveApiBase(): Promise<string> {
+  const stored = await getStoredApiBase();
+  return (stored || bundledApiBase()).replace(/\/$/, "");
+}
+
+/** Sync fallback for first paint — prefer env/bundle; stored override applied on next request. */
+export function getApiBase(): string {
+  return (cachedOverride || bundledApiBase()).replace(/\/$/, "");
 }
 
 export async function getToken(): Promise<string | null> {
@@ -28,6 +56,7 @@ export async function api<T>(
   init: RequestInit = {},
 ): Promise<T> {
   const token = await getToken();
+  const base = await resolveApiBase();
   const headers = new Headers(init.headers);
   headers.set("accept", "application/json");
   if (token) headers.set("authorization", `Bearer ${token}`);
@@ -35,7 +64,16 @@ export async function api<T>(
     headers.set("content-type", "application/json");
   }
 
-  const res = await fetch(`${getApiBase()}${path}`, { ...init, headers });
+  let res: Response;
+  try {
+    res = await fetch(`${base}${path}`, { ...init, headers });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "network_error";
+    throw new Error(
+      `Сервер недоступен (${base}). Укажи публичный URL API ниже. ${msg}`,
+    );
+  }
+
   if (!res.ok) {
     let detail = res.statusText;
     try {

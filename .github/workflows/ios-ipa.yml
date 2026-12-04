@@ -55,6 +55,8 @@ jobs:
         env:
           CI: "1"
           EXPO_NO_TELEMETRY: "1"
+          # Optional: set repo Variable/Secret EXPO_PUBLIC_API_URL to your public Pulse API.
+          EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL || secrets.EXPO_PUBLIC_API_URL || '' }}
         run: npx expo prebuild --platform ios --non-interactive --clean
 
       - name: Install CocoaPods
