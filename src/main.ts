@@ -47,10 +47,10 @@ scene.background = new THREE.Color(0x1a1410)
 scene.fog = new THREE.Fog(0x1a1410, 6, 14)
 
 const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 50)
-camera.position.set(1.6, 1.15, 2.6)
+camera.position.set(0.9, 1.0, 1.8)
 
 const controls = new OrbitControls(camera, canvas)
-controls.target.set(0, 0.95, 0)
+controls.target.set(0, 0.9, 0)
 controls.enableDamping = true
 controls.minDistance = 1.2
 controls.maxDistance = 8
@@ -118,8 +118,8 @@ scaleInput.addEventListener('input', () => {
 })
 
 resetBtn.addEventListener('click', () => {
-  camera.position.set(1.6, 1.15, 2.6)
-  controls.target.set(0, 0.95, 0)
+  camera.position.set(0.9, 1.0, 1.8)
+  controls.target.set(0, 0.9, 0)
   controls.update()
 })
 
