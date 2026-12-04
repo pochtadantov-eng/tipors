@@ -56,8 +56,9 @@ export async function createMaleFigure(): Promise<MaleFigureHandle> {
   const height = fitted.max.y - fitted.min.y
 
   const genitals = await createGenitals(skin)
-  genitals.position.set(0, fitted.min.y + height * 0.495, 0.065)
-  genitals.rotation.x = -0.05
+  // Dead-center on midline, pubic height
+  genitals.position.set(0, fitted.min.y + height * 0.492, 0.06)
+  genitals.rotation.set(0, 0, 0)
   root.add(genitals)
 
   return { root, genitals }

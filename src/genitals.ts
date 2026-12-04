@@ -2,8 +2,8 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 /**
- * Real 3D body scan (We Are Beautiful 127818-PSRX-1, CC0) —
- * not a procedural / drawn mesh.
+ * Real 3D body scan (We Are Beautiful 127818-PSRX-1, CC0).
+ * GLB is pre-aligned: base at origin, shaft along +Z (forward).
  */
 export async function createGenitals(skinColor = 0xc68642): Promise<THREE.Group> {
   const root = new THREE.Group()
@@ -29,11 +29,10 @@ export async function createGenitals(skinColor = 0xc68642): Promise<THREE.Group>
     }
   })
 
-  // Scan: shaft extends roughly +X/+Z from base. Orient to hang forward/down on standing male.
-  scan.rotation.set(-0.35, Math.PI / 2, 0.15)
-  scan.position.set(0, -0.02, 0.02)
-  // Slightly large adult scale (scan is real-world ~18 cm erect)
-  scan.scale.setScalar(1.05)
+  // Straight forward, slight downward hang — no yaw/roll (was causing sideways tilt)
+  scan.rotation.set(0.55, 0, 0)
+  scan.position.set(0, -0.01, 0.01)
+  scan.scale.setScalar(1.0)
 
   root.add(scan)
   return root
