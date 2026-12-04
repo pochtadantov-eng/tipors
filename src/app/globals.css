@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #0f1412;
+  --bg-elevated: #171e1b;
+  --bg-soft: #1e2723;
+  --ink: #e8f0eb;
+  --muted: #8fa399;
+  --line: rgba(232, 240, 235, 0.1);
+  --accent: #3ecf8e;
+  --accent-dim: #249e68;
+  --danger: #e86b6b;
+  --me: #1f3d32;
+  --them: #222a26;
+  --font-display: "Fraunces", "Iowan Old Style", Georgia, serif;
+  --font-body: "Source Sans 3", "Segoe UI", sans-serif;
+  --background: var(--bg);
+  --foreground: var(--ink);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-body);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background:
+    radial-gradient(ellipse 90% 60% at 10% -10%, rgba(62, 207, 142, 0.14), transparent 50%),
+    radial-gradient(ellipse 70% 50% at 100% 0%, rgba(40, 90, 70, 0.18), transparent 45%),
+    var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+::selection {
+  background: rgba(62, 207, 142, 0.35);
+}
