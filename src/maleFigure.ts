@@ -7,48 +7,6 @@ export type MaleFigureHandle = {
   genitals: THREE.Group
 }
 
-/** Find pubic attachment on the fitted body mesh (midline, front of pelvis). */
-function findPubicAnchor(body: THREE.Object3D): THREE.Vector3 {
-  const pos = new THREE.Vector3()
-  let best: THREE.Vector3 | null = null
-  let bestScore = -Infinity
-
-  body.updateMatrixWorld(true)
-  const box = new THREE.Box3().setFromObject(body)
-  const y0 = box.min.y
-  const h = box.max.y - box.min.y
-
-  body.traverse((obj) => {
-    const mesh = obj as THREE.Mesh
-    if (!mesh.isMesh) return
-    const geom = mesh.geometry
-    const attr = geom.attributes.position
-    if (!attr) return
-
-    for (let i = 0; i < attr.count; i++) {
-      pos.fromBufferAttribute(attr, i)
-      mesh.localToWorld(pos)
-
-      const yNorm = (pos.y - y0) / h
-      // Pelvis / pubic band
-      if (yNorm < 0.48 || yNorm > 0.54) continue
-      if (Math.abs(pos.x) > 0.04) continue
-
-      // Prefer most forward (max z) and near midline
-      const score = pos.z * 2 - Math.abs(pos.x) * 3
-      if (score > bestScore) {
-        bestScore = score
-        best = pos.clone()
-      }
-    }
-  })
-
-  if (best) return best
-
-  // Fallback if sampling fails
-  return new THREE.Vector3(0, y0 + h * 0.51, box.max.z * 0.15)
-}
-
 /**
  * MakeHuman CC0 male body + real We Are Beautiful CC0 genital scan.
  */
@@ -62,23 +20,18 @@ export async function createMaleFigure(): Promise<MaleFigureHandle> {
   body.name = 'body'
 
   const skin = 0xc68642
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: skin,
+    roughness: 0.55,
+    metalness: 0.04,
+  })
 
   body.traverse((obj) => {
     if ((obj as THREE.Mesh).isMesh) {
       const mesh = obj as THREE.Mesh
       mesh.castShadow = true
       mesh.receiveShadow = true
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
-      for (const m of mats) {
-        if (m instanceof THREE.MeshStandardMaterial || m instanceof THREE.MeshPhysicalMaterial) {
-          m.color.set(skin)
-          m.roughness = 0.55
-          m.metalness = 0.04
-          m.needsUpdate = true
-        } else if (m instanceof THREE.MeshBasicMaterial) {
-          m.color.set(skin)
-        }
-      }
+      mesh.material = skinMat
     }
   })
 
@@ -93,10 +46,15 @@ export async function createMaleFigure(): Promise<MaleFigureHandle> {
 
   root.add(body)
 
-  const anchor = findPubicAnchor(body)
+  body.updateMatrixWorld(true)
+  const fitted = new THREE.Box3().setFromObject(body)
+  const height = fitted.max.y - fitted.min.y
+
+  // Empirically measured pubic front on this MakeHuman mesh (fitted coords):
+  // ~ (0, 0.92, -0.024). Push base slightly into the torso so it doesn't float.
   const genitals = await createGenitals(skin)
-  // Sit flush on pubic surface (nudge slightly into mesh so it doesn't float)
-  genitals.position.set(anchor.x, anchor.y - 0.02, anchor.z - 0.01)
+  // Pubic front of this mesh ≈ y=0.92, z=-0.024; bury the truncated base into the torso
+  genitals.position.set(0, fitted.min.y + height * 0.508, -0.028)
   genitals.rotation.set(0, 0, 0)
   root.add(genitals)
 
