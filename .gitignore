@@ -39,3 +39,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+mobile/node_modules
+
+.expo
+dist/
+*.jks
+*.p8
+*.p12
+*.mobileprovision

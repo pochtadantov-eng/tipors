@@ -58,3 +58,19 @@ WebRTC 1:1 (медиа P2P). Сервер только **signaling** (кто к�
 
 - `npm run dev` — порт 3847
 - `npm run build` — сборка + migrate при наличии `DATABASE_URL`
+
+## iOS IPA (Expo) + GitHub Actions
+
+Папка `mobile/` — Expo/React Native клиент (регистрация/логин → Bearer token → чаты).
+
+```bash
+cd mobile
+npm install --legacy-peer-deps
+# укажи API:
+# app.json → expo.extra.apiUrl = "https://your-backend"
+npm start
+```
+
+Сборка IPA и Actions: см. **[mobile/IOS_BUILD.md](mobile/IOS_BUILD.md)**.
+
+Важно: **GitHub Actions** запускаются только если репозиторий на GitHub. Сейчас remote — Origin; добавь GitHub remote / зеркало и положи `EXPO_TOKEN` в Actions secrets.
