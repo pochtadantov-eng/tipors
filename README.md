@@ -1,7 +1,7 @@
 # Pulse — мессенджер
 
-Первый рабочий срез: **чаты + realtime (SSE) + audit log + изоляция по участникам**.  
-Вход в опубликованном приложении — через Cursor (private/team). Локально — симулированный viewer.
+Первый рабочий срез: **чаты + realtime + веб-клиент + мобильный клиент + изоляция по участникам**.  
+Вход — по **номеру телефона и паролю**. Если номера ещё нет, создаётся новый профиль.
 
 ## Запуск
 
@@ -14,9 +14,11 @@ env -u DATABASE_URL npm run dev
 
 ## Что уже есть
 
-- Профиль из Cursor identity
+- Регистрация и вход по номеру телефона
+- Временная веб-версия для браузера
+- Expo iOS-клиент
 - Список чатов, создание чата, отправка сообщений
-- Live-обновления через Server-Sent Events
+- Live-обновления сообщений
 - Проверка членства на каждом чтении/записи
 - Таблица `audit_events` (без текста сообщений — только метаданные)
 - Postgres в проде (`cursor-app.json`), локально PGlite
@@ -31,11 +33,13 @@ WebRTC 1:1 (медиа P2P). Сервер только **signaling** (кто к�
 
 ### Безопасность на пользователя
 - TLS на входе
-- Auth через Cursor gate (private/team)
+- Auth через телефон + пароль
 - Каждое API: `requireIdentity` + проверка `conversation_members`
 - Валидация тела (zod), лимит длины сообщения
 - Audit без содержимого сообщений
-- Позже: rate limit, E2EE (отдельный большой пласт)
+- Rate limit на auth и stream
+- Отзыв серверной сессии при logout
+- Позже: E2EE и полноценный SMS/OTP-поток
 
 ### Отслеживание действий
 - `audit_events`: profile, create conversation, send message (id + length)
@@ -73,4 +77,4 @@ npm start
 
 Сборка IPA и Actions: см. **[mobile/IOS_BUILD.md](mobile/IOS_BUILD.md)**.
 
-Важно: **GitHub Actions** запускаются только если репозиторий на GitHub. Сейчас remote — Origin; добавь GitHub remote / зеркало и положи `EXPO_TOKEN` в Actions secrets.
+IPA собирается GitHub Actions workflow-ом и публикуется как unsigned `.ipa` для sideload.
