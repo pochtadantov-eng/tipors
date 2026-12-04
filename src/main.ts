@@ -10,7 +10,7 @@ app.innerHTML = `
     <header>
       <p class="eyebrow">3D Viewer · 18+</p>
       <h1>Male Figure</h1>
-      <p class="hint">Реальное тело (MakeHuman CC0) + анатомия. Тяни мышью — вращение · колесо — зум</p>
+      <p class="hint">Тело MakeHuman CC0 + реальный 3D-скан анатомии (We Are Beautiful CC0). Тяни — вращение · колесо — зум</p>
       <p id="status" class="status">Загрузка модели…</p>
     </header>
     <div class="controls">
@@ -151,7 +151,7 @@ createMaleFigure()
     figure = root
     genitals = g
     scene.add(root)
-    statusEl.textContent = 'Модель загружена · MakeHuman CC0 body'
+    statusEl.textContent = 'Готово · тело MakeHuman + скан We Are Beautiful'
   })
   .catch((err: unknown) => {
     console.error(err)

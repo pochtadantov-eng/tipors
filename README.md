@@ -2,7 +2,9 @@
 
 Интерактивный просмотрщик мужской 3D-фигуры на Three.js.
 
-Тело — **реальный adult male base mesh** (MakeHuman / Innerscene, **CC0**), не сборка из капсул. Анатомия добавлена поверх mesh. **18+**.
+Тело — **MakeHuman / Innerscene adult male** (**CC0**). Анатомия — **реальный 3D-скан** We Are Beautiful 127818-PSRX-1 (**CC0**), не процедурная геометрия. **18+**.
+
+См. `public/models/ATTRIBUTION.md`.
 
 ## Запуск
 
