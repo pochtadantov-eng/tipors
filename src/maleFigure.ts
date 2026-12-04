@@ -59,9 +59,10 @@ export async function createMaleFigure(): Promise<MaleFigureHandle> {
   const fitted = new THREE.Box3().setFromObject(body)
   const height = fitted.max.y - fitted.min.y
 
-  const genitals = createGenitals()
-  // Crotch ~ mid-pelvis for standing male (~48–52% of height from ground)
-  genitals.position.set(0, fitted.min.y + height * 0.48, fitted.max.z * 0.35)
+  const genitals = createGenitals(0xc68642)
+  // Pubic attachment on MakeHuman A-pose male (~49% height, slightly forward of pelvis)
+  genitals.position.set(0, fitted.min.y + height * 0.495, 0.07)
+  genitals.rotation.x = -0.08
   root.add(genitals)
 
   return { root, genitals }
