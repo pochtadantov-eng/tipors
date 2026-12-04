@@ -19,8 +19,8 @@ concurrency:
 jobs:
   build:
     name: Build unsigned .ipa on macOS
-    runs-on: macos-15
-    timeout-minutes: 60
+    runs-on: macos-latest
+    timeout-minutes: 75
     defaults:
       run:
         working-directory: mobile
@@ -28,26 +28,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode 16.x (iOS 18 SDK) for sideload compatibility
+      - name: Select newest Xcode (Expo 58 needs Swift 6.2+)
         run: |
           ls -d /Applications/Xcode*.app || true
-          SELECTED=""
-          for CAND in \
-            /Applications/Xcode_16.4.app \
-            /Applications/Xcode_16.3.app \
-            /Applications/Xcode_16.2.app \
-            /Applications/Xcode_16.1.app \
-            /Applications/Xcode_16.0.app \
-            /Applications/Xcode_16.app
-          do
-            if [ -d "$CAND" ]; then SELECTED="$CAND"; break; fi
-          done
-          if [ -z "$SELECTED" ]; then
-            SELECTED=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1 || true)
+          # Xcode 16.x ships Swift 6.1 and fails ExpoModulesJSI SPM ("tools version 6.2.0").
+          SELECTED=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1 || true)
+          if [ -z "$SELECTED" ] && [ -d /Applications/Xcode.app ]; then
+            SELECTED=/Applications/Xcode.app
           fi
           echo "Using ${SELECTED:-default Xcode}"
           if [ -n "$SELECTED" ]; then sudo xcode-select -s "$SELECTED/Contents/Developer"; fi
           xcodebuild -version
+          swift --version || true
           xcrun --sdk iphoneos --show-sdk-version || true
 
       - uses: actions/setup-node@v4
