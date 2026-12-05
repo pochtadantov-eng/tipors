@@ -10,6 +10,8 @@ import {
 import { api, getToken, setToken } from "../lib/api";
 import type { User } from "../lib/types";
 
+type AuthMode = "register" | "login";
+
 type AuthCtx = {
   user: User | null;
   ready: boolean;
@@ -17,6 +19,8 @@ type AuthCtx = {
     phone: string,
     countryDial: string,
     password: string,
+    mode: AuthMode,
+    displayName?: string,
   ) => Promise<void>;
   logout: () => Promise<void>;
 };
@@ -46,13 +50,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const continueWithPhone = useCallback(
-    async (phone: string, countryDial: string, password: string) => {
+    async (
+      phone: string,
+      countryDial: string,
+      password: string,
+      mode: AuthMode,
+      displayName?: string,
+    ) => {
       const data = await api<{ token: string; user: User }>("/api/auth/phone", {
         method: "POST",
         body: JSON.stringify({
           phone,
           countryCode: countryDial,
           password,
+          mode,
+          displayName,
         }),
       });
       await setToken(data.token);

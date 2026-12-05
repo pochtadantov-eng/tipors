@@ -42,10 +42,10 @@ export default function HomeScreen() {
       <PhoneAuthScreen
         busy={busy}
         error={error}
-        onContinue={(phone, dial, password) => {
+        onContinue={(phone, dial, password, mode, displayName) => {
           setBusy(true);
           setError(null);
-          void continueWithPhone(phone, dial, password)
+          void continueWithPhone(phone, dial, password, mode, displayName)
             .catch((e: unknown) =>
               setError(e instanceof Error ? e.message : "Ошибка"),
             )

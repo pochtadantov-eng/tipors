@@ -11,6 +11,8 @@ const ERROR_TEXT: Record<string, string> = {
   invalid_body: "Проверьте телефон и пароль.",
   rate_limited: "Слишком много попыток. Попробуйте через минуту.",
   member_consent_required: "Нельзя добавить участников без их подтверждения.",
+  phone_not_found: "Аккаунта с этим номером нет. Переключись на «Регистрация».",
+  phone_taken: "Этот номер уже зарегистрирован. Переключись на «Вход».",
 };
 
 function mapError(code: string): string {

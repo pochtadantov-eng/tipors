@@ -39,6 +39,8 @@ const ERROR_TEXT: Record<string, string> = {
   invalid_body: "Проверьте телефон и пароль.",
   rate_limited: "Слишком много попыток. Попробуйте через минуту.",
   member_consent_required: "Нельзя добавить участников без их подтверждения.",
+  phone_not_found: "Аккаунта с этим номером нет. Переключись на «Регистрация».",
+  phone_taken: "Этот номер уже зарегистрирован. Переключись на «Вход».",
 };
 
 function mapError(code: string): string {
@@ -67,6 +69,8 @@ async function readError(res: Response, fallback: string) {
   }
 }
 
+type AuthMode = "register" | "login";
+
 function AuthCard({
   busy,
   error,
@@ -74,8 +78,14 @@ function AuthCard({
 }: {
   busy: boolean;
   error: string | null;
-  onSubmit: (phone: string, password: string, displayName?: string) => Promise<void>;
+  onSubmit: (
+    phone: string,
+    password: string,
+    mode: AuthMode,
+    displayName?: string,
+  ) => Promise<void>;
 }) {
+  const [mode, setMode] = useState<AuthMode>("register");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -89,7 +99,7 @@ function AuthCard({
       </div>
 
       <div className="w-full rounded-[32px] border border-white/40 bg-white/45 p-6 shadow-[0_30px_80px_rgba(53,31,91,0.15)] backdrop-blur-xl">
-        <div className="mb-8 flex flex-col items-center text-center">
+        <div className="mb-6 flex flex-col items-center text-center">
           <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-[28px] border border-white/60 bg-white/35">
             <div className="flex items-center gap-2">
               <span className="h-2.5 w-2.5 animate-[pulse_2s_ease-in-out_infinite] rounded-full bg-[#7f6aac]" />
@@ -104,27 +114,56 @@ function AuthCard({
             Welcome to Pulse
           </p>
           <p className="mt-2 text-base text-[#6f6587]">
-            Временная веб-версия. Регистрация и вход по номеру телефона.
+            Регистрация и вход по номеру телефона.
           </p>
+        </div>
+
+        <div className="mb-5 grid grid-cols-2 gap-2 rounded-2xl bg-white/40 p-1">
+          <button
+            type="button"
+            onClick={() => setMode("register")}
+            className={cn(
+              "rounded-xl px-3 py-2.5 text-sm font-medium transition",
+              mode === "register"
+                ? "bg-white text-[#5b3f9a] shadow-sm"
+                : "text-[#6f6587]",
+            )}
+          >
+            Регистрация
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("login")}
+            className={cn(
+              "rounded-xl px-3 py-2.5 text-sm font-medium transition",
+              mode === "login"
+                ? "bg-white text-[#5b3f9a] shadow-sm"
+                : "text-[#6f6587]",
+            )}
+          >
+            Вход
+          </button>
         </div>
 
         <form
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            void onSubmit(phone, password, displayName || undefined);
+            void onSubmit(phone, password, mode, displayName || undefined);
           }}
         >
-          <label className="block">
-            <span className="mb-2 block text-sm font-medium text-[#5f5677]">Имя</span>
-            <input
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="Как тебя показывать в чатах"
-              maxLength={80}
-              className="w-full rounded-2xl border border-white/55 bg-white/70 px-4 py-3 text-[#2f2548] outline-none placeholder:text-[#847d99] focus:border-[#b39af7]"
-            />
-          </label>
+          {mode === "register" ? (
+            <label className="block">
+              <span className="mb-2 block text-sm font-medium text-[#5f5677]">Имя</span>
+              <input
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="Как тебя показывать в чатах"
+                maxLength={80}
+                className="w-full rounded-2xl border border-white/55 bg-white/70 px-4 py-3 text-[#2f2548] outline-none placeholder:text-[#847d99] focus:border-[#b39af7]"
+              />
+            </label>
+          ) : null}
 
           <label className="block">
             <span className="mb-2 block text-sm font-medium text-[#5f5677]">Телефон</span>
@@ -138,13 +177,15 @@ function AuthCard({
           </label>
 
           <label className="block">
-            <span className="mb-2 block text-sm font-medium text-[#5f5677]">Пароль</span>
+            <span className="mb-2 block text-sm font-medium text-[#5f5677]">
+              {mode === "register" ? "Придумай пароль" : "Пароль"}
+            </span>
             <input
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Минимум 6 символов"
-              autoComplete="current-password"
+              autoComplete={mode === "register" ? "new-password" : "current-password"}
               className="w-full rounded-2xl border border-white/55 bg-white/70 px-4 py-3 text-[#2f2548] outline-none placeholder:text-[#847d99] focus:border-[#b39af7]"
             />
           </label>
@@ -156,15 +197,20 @@ function AuthCard({
             disabled={busy || phone.replace(/\D/g, "").length < 8 || password.length < 6}
             className="w-full rounded-full bg-[linear-gradient(90deg,#b9a0ff,#8ee6c4)] px-5 py-3.5 font-[family-name:var(--font-display)] text-2xl text-white disabled:opacity-50"
           >
-            {busy ? "Подключаем…" : "Continue →"}
+            {busy
+              ? "Подключаем…"
+              : mode === "register"
+                ? "Создать аккаунт →"
+                : "Войти →"}
           </button>
         </form>
 
         <div className="mt-5 flex items-start gap-3 rounded-2xl bg-white/45 px-4 py-3 text-sm text-[#5f5677]">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#7a5bbf]" />
           <p>
-            Если номера ещё нет, профиль создастся автоматически. Если номер уже есть —
-            произойдёт вход в существующий профиль.
+            {mode === "register"
+              ? "Регистрация: новый номер + пароль создают профиль. SMS-код подключим отдельно."
+              : "Вход: номер + тот пароль, который задали при регистрации."}
           </p>
         </div>
       </div>
@@ -313,14 +359,19 @@ export function ChatApp() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length, activeId]);
 
-  async function onAuth(phone: string, password: string, displayName?: string) {
+  async function onAuth(
+    phone: string,
+    password: string,
+    mode: AuthMode,
+    displayName?: string,
+  ) {
     setAuthBusy(true);
     setError(null);
     try {
       const res = await fetch("/api/auth/phone", {
         method: "POST",
         headers: authHeaders(null, true),
-        body: JSON.stringify({ phone, password, displayName }),
+        body: JSON.stringify({ phone, password, displayName, mode }),
       });
       if (!res.ok) throw new Error(await readError(res, "Не удалось войти"));
       const data = (await res.json()) as { token: string; user: Me };

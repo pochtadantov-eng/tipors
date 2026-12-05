@@ -24,18 +24,28 @@ import { COUNTRIES, DEFAULT_COUNTRY, type Country } from "../lib/countries";
 import { SilkBackground } from "./SilkBackground";
 import { TypingDots } from "./TypingDots";
 
+export type AuthMode = "register" | "login";
+
 type Props = {
   busy: boolean;
   error: string | null;
-  onContinue: (phone: string, dial: string, password: string) => void;
+  onContinue: (
+    phone: string,
+    dial: string,
+    password: string,
+    mode: AuthMode,
+    displayName?: string,
+  ) => void;
 };
 
 export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView>(null);
+  const [mode, setMode] = useState<AuthMode>("register");
   const [country, setCountry] = useState<Country>(DEFAULT_COUNTRY);
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [server, setServer] = useState(getApiBase());
   const [serverSaved, setServerSaved] = useState(false);
@@ -46,7 +56,6 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
 
   useEffect(() => {
     if (error) {
-      // Keep form reachable under the keyboard when something fails.
       requestAnimationFrame(() => {
         scrollRef.current?.scrollToEnd({ animated: true });
       });
@@ -107,8 +116,39 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
             <Text style={styles.brand}>Pulse</Text>
             <Text style={styles.welcome}>Welcome to Pulse</Text>
             <Text style={styles.hint}>
-              Enter your phone number to continue
+              {mode === "register"
+                ? "Создай аккаунт по номеру телефона"
+                : "Войди по номеру и паролю"}
             </Text>
+          </View>
+
+          <View style={styles.tabs}>
+            <Pressable
+              onPress={() => setMode("register")}
+              style={[styles.tab, mode === "register" && styles.tabActive]}
+            >
+              <Text
+                style={[
+                  styles.tabText,
+                  mode === "register" && styles.tabTextActive,
+                ]}
+              >
+                Регистрация
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setMode("login")}
+              style={[styles.tab, mode === "login" && styles.tabActive]}
+            >
+              <Text
+                style={[
+                  styles.tabText,
+                  mode === "login" && styles.tabTextActive,
+                ]}
+              >
+                Вход
+              </Text>
+            </Pressable>
           </View>
 
           <Pressable style={styles.glass} onPress={() => setPickerOpen(true)}>
@@ -123,6 +163,25 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
               <Text style={styles.chevron}>▾</Text>
             </View>
           </Pressable>
+
+          {mode === "register" ? (
+            <View style={styles.glass}>
+              <BlurView
+                intensity={28}
+                tint="light"
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={styles.glassInner}>
+                <TextInput
+                  style={styles.phoneInput}
+                  placeholder="Имя в чатах"
+                  placeholderTextColor="rgba(70,60,100,0.45)"
+                  value={displayName}
+                  onChangeText={setDisplayName}
+                />
+              </View>
+            </View>
+          ) : null}
 
           <View style={styles.glass}>
             <BlurView
@@ -144,7 +203,8 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
                 textContentType="telephoneNumber"
                 onFocus={() => {
                   setTimeout(
-                    () => scrollRef.current?.scrollTo({ y: 120, animated: true }),
+                    () =>
+                      scrollRef.current?.scrollTo({ y: 160, animated: true }),
                     80,
                   );
                 }}
@@ -167,13 +227,19 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
               <Text style={styles.phoneIcon}>••</Text>
               <TextInput
                 style={styles.phoneInput}
-                placeholder="Password (min 6)"
+                placeholder={
+                  mode === "register"
+                    ? "Придумай пароль (min 6)"
+                    : "Пароль"
+                }
                 placeholderTextColor="rgba(70,60,100,0.45)"
                 secureTextEntry
                 value={password}
                 onChangeText={setPassword}
-                autoComplete="password"
-                textContentType="password"
+                autoComplete={mode === "register" ? "password-new" : "password"}
+                textContentType={
+                  mode === "register" ? "newPassword" : "password"
+                }
                 onFocus={() => {
                   setTimeout(
                     () => scrollRef.current?.scrollToEnd({ animated: true }),
@@ -232,7 +298,13 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
             disabled={!canContinue}
             onPress={() => {
               void setStoredApiBase(server.trim() || null);
-              onContinue(phone.trim(), country.dial, password.trim());
+              onContinue(
+                phone.trim(),
+                country.dial,
+                password.trim(),
+                mode,
+                displayName.trim() || undefined,
+              );
             }}
             style={({ pressed }) => [
               styles.ctaWrap,
@@ -246,16 +318,19 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
               style={styles.cta}
             >
               <Text style={styles.ctaText}>
-                {busy ? "…" : "Continue  →"}
+                {busy
+                  ? "…"
+                  : mode === "register"
+                    ? "Создать аккаунт  →"
+                    : "Войти  →"}
               </Text>
             </LinearGradient>
           </Pressable>
 
           <Text style={styles.legal}>
-            By continuing, you agree to our{" "}
-            <Text style={styles.link}>Terms</Text> and{" "}
-            <Text style={styles.link}>Privacy Policy</Text>.{"\n"}
-            Your number is secure and won’t be shared.
+            {mode === "register"
+              ? "SMS-код подключим отдельно. Сейчас номер + пароль создают профиль."
+              : "Входи тем паролем, который задал при регистрации."}
           </Text>
 
           <LinearGradient
@@ -309,7 +384,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: "center",
   },
-  logoWrap: { alignItems: "center", marginBottom: 18, gap: 6 },
+  logoWrap: { alignItems: "center", marginBottom: 10, gap: 6 },
   bubble: {
     width: 78,
     height: 78,
@@ -338,6 +413,29 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "rgba(70,60,100,0.55)",
     textAlign: "center",
+  },
+  tabs: {
+    flexDirection: "row",
+    gap: 8,
+    padding: 4,
+    borderRadius: 18,
+    backgroundColor: "rgba(255,255,255,0.4)",
+  },
+  tab: {
+    flex: 1,
+    borderRadius: 14,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  tabActive: {
+    backgroundColor: "rgba(255,255,255,0.92)",
+  },
+  tabText: {
+    color: "rgba(70,60,100,0.55)",
+    fontWeight: "600",
+  },
+  tabTextActive: {
+    color: "#5b3f9a",
   },
   glass: {
     borderRadius: 22,
@@ -397,10 +495,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 18,
     marginTop: 8,
-  },
-  link: {
-    color: "#7a5bbf",
-    textDecorationLine: "underline",
   },
   error: {
     color: "#c4475a",
