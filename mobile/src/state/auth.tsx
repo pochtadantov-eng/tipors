@@ -15,9 +15,8 @@ type AuthMode = "register" | "login";
 type AuthCtx = {
   user: User | null;
   ready: boolean;
-  continueWithPhone: (
-    phone: string,
-    countryDial: string,
+  continueWithEmail: (
+    email: string,
     password: string,
     mode: AuthMode,
     displayName?: string,
@@ -49,23 +48,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })();
   }, []);
 
-  const continueWithPhone = useCallback(
+  const continueWithEmail = useCallback(
     async (
-      phone: string,
-      countryDial: string,
+      email: string,
       password: string,
       mode: AuthMode,
       displayName?: string,
     ) => {
-      const data = await api<{ token: string; user: User }>("/api/auth/phone", {
+      const path =
+        mode === "register" ? "/api/auth/register" : "/api/auth/login";
+      const data = await api<{ token: string; user: User }>(path, {
         method: "POST",
-        body: JSON.stringify({
-          phone,
-          countryCode: countryDial,
-          password,
-          mode,
-          displayName,
-        }),
+        body: JSON.stringify(
+          mode === "register"
+            ? { email, password, displayName }
+            : { email, password },
+        ),
       });
       await setToken(data.token);
       setUser(data.user);
@@ -84,8 +82,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, ready, continueWithPhone, logout }),
-    [user, ready, continueWithPhone, logout],
+    () => ({ user, ready, continueWithEmail, logout }),
+    [user, ready, continueWithEmail, logout],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

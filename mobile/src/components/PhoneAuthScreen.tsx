@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  FlatList,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -20,7 +18,6 @@ import {
   resolveApiBase,
   setStoredApiBase,
 } from "../lib/api";
-import { COUNTRIES, DEFAULT_COUNTRY, type Country } from "../lib/countries";
 import { SilkBackground } from "./SilkBackground";
 import { TypingDots } from "./TypingDots";
 
@@ -30,8 +27,7 @@ type Props = {
   busy: boolean;
   error: string | null;
   onContinue: (
-    phone: string,
-    dial: string,
+    email: string,
     password: string,
     mode: AuthMode,
     displayName?: string,
@@ -42,11 +38,9 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView>(null);
   const [mode, setMode] = useState<AuthMode>("register");
-  const [country, setCountry] = useState<Country>(DEFAULT_COUNTRY);
-  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [server, setServer] = useState(getApiBase());
   const [serverSaved, setServerSaved] = useState(false);
 
@@ -66,11 +60,11 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
 
   const canContinue = useMemo(
     () =>
-      phone.replace(/\D/g, "").length >= 8 &&
-      password.trim().length >= 6 &&
+      email.includes("@") &&
+      password.trim().length >= (mode === "register" ? 8 : 1) &&
       !busy &&
       !needsPublicServer,
-    [phone, password, busy, needsPublicServer],
+    [email, password, busy, needsPublicServer, mode],
   );
 
   return (
@@ -117,8 +111,8 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
             <Text style={styles.welcome}>Welcome to Pulse</Text>
             <Text style={styles.hint}>
               {mode === "register"
-                ? "Создай аккаунт по номеру телефона"
-                : "Войди по номеру и паролю"}
+                ? "Создай аккаунт по email"
+                : "Войди по email и паролю"}
             </Text>
           </View>
 
@@ -151,19 +145,6 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
             </Pressable>
           </View>
 
-          <Pressable style={styles.glass} onPress={() => setPickerOpen(true)}>
-            <BlurView
-              intensity={28}
-              tint="light"
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={styles.glassInner}>
-              <Text style={styles.flag}>{country.flag}</Text>
-              <Text style={styles.glassText}>{country.name}</Text>
-              <Text style={styles.chevron}>▾</Text>
-            </View>
-          </Pressable>
-
           {mode === "register" ? (
             <View style={styles.glass}>
               <BlurView
@@ -190,30 +171,18 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
               style={StyleSheet.absoluteFill}
             />
             <View style={styles.glassInner}>
-              <Text style={styles.phoneIcon}>☎</Text>
-              <Text style={styles.dial}>+{country.dial}</Text>
               <TextInput
                 style={styles.phoneInput}
-                placeholder="Phone number"
+                placeholder="Email"
                 placeholderTextColor="rgba(70,60,100,0.45)"
-                keyboardType="phone-pad"
-                value={phone}
-                onChangeText={(t) => setPhone(t.replace(/[^\d\s\-()]/g, ""))}
-                autoComplete="tel"
-                textContentType="telephoneNumber"
-                onFocus={() => {
-                  setTimeout(
-                    () =>
-                      scrollRef.current?.scrollTo({ y: 160, animated: true }),
-                    80,
-                  );
-                }}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                value={email}
+                onChangeText={setEmail}
+                autoComplete="email"
+                textContentType="emailAddress"
               />
-              {phone ? (
-                <Pressable onPress={() => setPhone("")} hitSlop={10}>
-                  <Text style={styles.clear}>✕</Text>
-                </Pressable>
-              ) : null}
             </View>
           </View>
 
@@ -224,13 +193,10 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
               style={StyleSheet.absoluteFill}
             />
             <View style={styles.glassInner}>
-              <Text style={styles.phoneIcon}>••</Text>
               <TextInput
                 style={styles.phoneInput}
                 placeholder={
-                  mode === "register"
-                    ? "Придумай пароль (min 6)"
-                    : "Пароль"
+                  mode === "register" ? "Пароль (min 8)" : "Пароль"
                 }
                 placeholderTextColor="rgba(70,60,100,0.45)"
                 secureTextEntry
@@ -240,12 +206,6 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
                 textContentType={
                   mode === "register" ? "newPassword" : "password"
                 }
-                onFocus={() => {
-                  setTimeout(
-                    () => scrollRef.current?.scrollToEnd({ animated: true }),
-                    80,
-                  );
-                }}
               />
             </View>
           </View>
@@ -266,14 +226,8 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
                 setServer(t);
                 setServerSaved(false);
               }}
-              placeholder="https://your-app.cursor.app"
+              placeholder="https://…"
               placeholderTextColor="rgba(70,60,100,0.4)"
-              onFocus={() => {
-                setTimeout(
-                  () => scrollRef.current?.scrollToEnd({ animated: true }),
-                  80,
-                );
-              }}
             />
             {needsPublicServer ? (
               <Text style={styles.serverHint}>
@@ -299,8 +253,7 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
             onPress={() => {
               void setStoredApiBase(server.trim() || null);
               onContinue(
-                phone.trim(),
-                country.dial,
+                email.trim(),
                 password.trim(),
                 mode,
                 displayName.trim() || undefined,
@@ -328,48 +281,11 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
           </Pressable>
 
           <Text style={styles.legal}>
-            {mode === "register"
-              ? "SMS-код подключим отдельно. Сейчас номер + пароль создают профиль."
-              : "Входи тем паролем, который задал при регистрации."}
+            Регистрация по номеру через SMS включится после Twilio. Сейчас —
+            email + пароль.
           </Text>
-
-          <LinearGradient
-            colors={[
-              "transparent",
-              "rgba(180,160,255,0.35)",
-              "rgba(140,230,200,0.45)",
-            ]}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
-            style={styles.waveLine}
-          />
         </ScrollView>
       </KeyboardAvoidingView>
-
-      <Modal visible={pickerOpen} animationType="slide" transparent>
-        <Pressable style={styles.modalBg} onPress={() => setPickerOpen(false)}>
-          <View style={styles.sheet}>
-            <Text style={styles.sheetTitle}>Country</Text>
-            <FlatList
-              data={COUNTRIES}
-              keyExtractor={(item) => item.code + item.dial}
-              renderItem={({ item }) => (
-                <Pressable
-                  style={styles.sheetRow}
-                  onPress={() => {
-                    setCountry(item);
-                    setPickerOpen(false);
-                  }}
-                >
-                  <Text style={styles.flag}>{item.flag}</Text>
-                  <Text style={styles.sheetName}>{item.name}</Text>
-                  <Text style={styles.sheetDial}>+{item.dial}</Text>
-                </Pressable>
-              )}
-            />
-          </View>
-        </Pressable>
-      </Modal>
     </View>
   );
 }
@@ -451,31 +367,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
   },
-  flag: { fontSize: 22 },
-  glassText: {
-    flex: 1,
-    fontSize: 16,
-    color: "#2f2548",
-    fontWeight: "500",
-  },
-  chevron: { color: "rgba(70,60,100,0.45)", fontSize: 16 },
-  phoneIcon: { fontSize: 16, color: "rgba(70,60,100,0.5)" },
-  dial: { color: "#2f2548", fontWeight: "600", fontSize: 16 },
   phoneInput: {
     flex: 1,
     fontSize: 16,
     color: "#2f2548",
     paddingVertical: 14,
-  },
-  clear: {
-    width: 22,
-    height: 22,
-    textAlign: "center",
-    lineHeight: 20,
-    borderRadius: 11,
-    overflow: "hidden",
-    color: "rgba(70,60,100,0.45)",
-    backgroundColor: "rgba(70,60,100,0.08)",
   },
   ctaWrap: { marginTop: 6, borderRadius: 999, overflow: "hidden" },
   cta: {
@@ -528,42 +424,4 @@ const styles = StyleSheet.create({
     textAlign: "center",
     paddingVertical: 4,
   },
-  waveLine: {
-    height: 3,
-    marginHorizontal: 40,
-    marginTop: 10,
-    borderRadius: 2,
-    opacity: 0.7,
-  },
-  modalBg: {
-    flex: 1,
-    backgroundColor: "rgba(40,30,60,0.35)",
-    justifyContent: "flex-end",
-  },
-  sheet: {
-    maxHeight: "62%",
-    backgroundColor: "#fbf8ff",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 14,
-    paddingBottom: 28,
-  },
-  sheetTitle: {
-    fontSize: 18,
-    fontFamily: "Georgia",
-    textAlign: "center",
-    color: "#3d2f5c",
-    marginBottom: 8,
-  },
-  sheetRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "rgba(70,60,100,0.12)",
-  },
-  sheetName: { flex: 1, color: "#2f2548", fontSize: 16 },
-  sheetDial: { color: "rgba(70,60,100,0.55)", fontSize: 15 },
 });

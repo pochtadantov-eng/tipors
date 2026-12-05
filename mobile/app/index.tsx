@@ -14,7 +14,7 @@ import { useAuth } from "../src/state/auth";
 import { PhoneAuthScreen } from "../src/components/PhoneAuthScreen";
 
 export default function HomeScreen() {
-  const { user, ready, continueWithPhone, logout } = useAuth();
+  const { user, ready, continueWithEmail, logout } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -42,10 +42,10 @@ export default function HomeScreen() {
       <PhoneAuthScreen
         busy={busy}
         error={error}
-        onContinue={(phone, dial, password, mode, displayName) => {
+        onContinue={(email, password, mode, displayName) => {
           setBusy(true);
           setError(null);
-          void continueWithPhone(phone, dial, password, mode, displayName)
+          void continueWithEmail(email, password, mode, displayName)
             .catch((e: unknown) =>
               setError(e instanceof Error ? e.message : "Ошибка"),
             )

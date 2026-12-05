@@ -40,6 +40,15 @@ const ERROR_TEXT: Record<string, string> = {
   rate_limited: "Слишком много попыток. Попробуйте через минуту.",
   member_consent_required: "Нельзя добавить участников без их подтверждения.",
   phone_not_found: "Аккаунта с этим номером нет. Переключись на «Регистрация».",
+
+  email_taken: "Этот email уже занят. Переключись на «Вход».",
+  sms_unavailable: "SMS не настроено. Пока регистрируйся через email.",
+  sms_send_failed: "Не удалось отправить SMS. Попробуй позже.",
+  otp_invalid: "Неверный код из SMS.",
+  otp_expired: "Код истёк. Запроси новый.",
+  otp_locked: "Слишком много попыток. Запроси новый код.",
+  use_otp_flow: "Нужна проверка SMS-кодом.",
+
   phone_taken: "Этот номер уже зарегистрирован. Переключись на «Вход».",
 };
 
@@ -79,16 +88,21 @@ function AuthCard({
   busy: boolean;
   error: string | null;
   onSubmit: (
-    phone: string,
+    email: string,
     password: string,
     mode: AuthMode,
     displayName?: string,
   ) => Promise<void>;
 }) {
   const [mode, setMode] = useState<AuthMode>("register");
-  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
+
+  const canSubmit =
+    email.includes("@") &&
+    password.length >= (mode === "register" ? 8 : 1) &&
+    !busy;
 
   return (
     <div className="relative mx-auto flex min-h-screen w-full max-w-md items-center px-6 py-10">
@@ -114,7 +128,7 @@ function AuthCard({
             Welcome to Pulse
           </p>
           <p className="mt-2 text-base text-[#6f6587]">
-            Регистрация и вход по номеру телефона.
+            Временная веб-версия. Регистрация и вход по email.
           </p>
         </div>
 
@@ -124,9 +138,7 @@ function AuthCard({
             onClick={() => setMode("register")}
             className={cn(
               "rounded-xl px-3 py-2.5 text-sm font-medium transition",
-              mode === "register"
-                ? "bg-white text-[#5b3f9a] shadow-sm"
-                : "text-[#6f6587]",
+              mode === "register" ? "bg-white text-[#5b3f9a] shadow-sm" : "text-[#6f6587]",
             )}
           >
             Регистрация
@@ -136,9 +148,7 @@ function AuthCard({
             onClick={() => setMode("login")}
             className={cn(
               "rounded-xl px-3 py-2.5 text-sm font-medium transition",
-              mode === "login"
-                ? "bg-white text-[#5b3f9a] shadow-sm"
-                : "text-[#6f6587]",
+              mode === "login" ? "bg-white text-[#5b3f9a] shadow-sm" : "text-[#6f6587]",
             )}
           >
             Вход
@@ -149,7 +159,7 @@ function AuthCard({
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            void onSubmit(phone, password, mode, displayName || undefined);
+            void onSubmit(email, password, mode, displayName || undefined);
           }}
         >
           {mode === "register" ? (
@@ -166,12 +176,13 @@ function AuthCard({
           ) : null}
 
           <label className="block">
-            <span className="mb-2 block text-sm font-medium text-[#5f5677]">Телефон</span>
+            <span className="mb-2 block text-sm font-medium text-[#5f5677]">Email</span>
             <input
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+7 999 123 45 67"
-              autoComplete="tel"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              autoComplete="email"
               className="w-full rounded-2xl border border-white/55 bg-white/70 px-4 py-3 text-[#2f2548] outline-none placeholder:text-[#847d99] focus:border-[#b39af7]"
             />
           </label>
@@ -184,7 +195,7 @@ function AuthCard({
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Минимум 6 символов"
+              placeholder={mode === "register" ? "Минимум 8 символов" : "Пароль"}
               autoComplete={mode === "register" ? "new-password" : "current-password"}
               className="w-full rounded-2xl border border-white/55 bg-white/70 px-4 py-3 text-[#2f2548] outline-none placeholder:text-[#847d99] focus:border-[#b39af7]"
             />
@@ -194,7 +205,7 @@ function AuthCard({
 
           <button
             type="submit"
-            disabled={busy || phone.replace(/\D/g, "").length < 8 || password.length < 6}
+            disabled={!canSubmit}
             className="w-full rounded-full bg-[linear-gradient(90deg,#b9a0ff,#8ee6c4)] px-5 py-3.5 font-[family-name:var(--font-display)] text-2xl text-white disabled:opacity-50"
           >
             {busy
@@ -208,9 +219,8 @@ function AuthCard({
         <div className="mt-5 flex items-start gap-3 rounded-2xl bg-white/45 px-4 py-3 text-sm text-[#5f5677]">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#7a5bbf]" />
           <p>
-            {mode === "register"
-              ? "Регистрация: новый номер + пароль создают профиль. SMS-код подключим отдельно."
-              : "Вход: номер + тот пароль, который задали при регистрации."}
+            Регистрация по номеру через SMS включится после настройки Twilio.
+            Сейчас создавай аккаунт по email — чаты уже работают.
           </p>
         </div>
       </div>
@@ -360,7 +370,7 @@ export function ChatApp() {
   }, [messages.length, activeId]);
 
   async function onAuth(
-    phone: string,
+    email: string,
     password: string,
     mode: AuthMode,
     displayName?: string,
@@ -368,10 +378,15 @@ export function ChatApp() {
     setAuthBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/auth/phone", {
+      const path = mode === "register" ? "/api/auth/register" : "/api/auth/login";
+      const res = await fetch(path, {
         method: "POST",
         headers: authHeaders(null, true),
-        body: JSON.stringify({ phone, password, displayName, mode }),
+        body: JSON.stringify(
+          mode === "register"
+            ? { email, password, displayName }
+            : { email, password },
+        ),
       });
       if (!res.ok) throw new Error(await readError(res, "Не удалось войти"));
       const data = (await res.json()) as { token: string; user: Me };

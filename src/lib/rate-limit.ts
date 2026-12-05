@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
+
 type Bucket = { count: number; resetAt: number };
 
 const buckets = new Map<string, Bucket>();
 
-/** Simple in-memory sliding window. Good enough for a single Node instance. */
+/** Simple in-memory fixed window. Good enough for a single Node instance. */
 export function rateLimit(
   key: string,
   limit: number,
@@ -24,8 +26,36 @@ export function rateLimit(
   return { ok: true };
 }
 
+function shortHash(value: string): string {
+  return createHash("sha256").update(value).digest("hex").slice(0, 12);
+}
+
+/**
+ * Build a rate-limit identity that does not trust only the left-most
+ * X-Forwarded-For hop (often client-controlled). Prefer x-real-ip / last XFF hop
+ * and mix in a UA fingerprint so spoofed IPs do not share one bucket alone.
+ */
 export function clientKey(request: Request, extra = ""): string {
-  const fwd = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ip = fwd || request.headers.get("x-real-ip") || "unknown";
-  return extra ? `${ip}:${extra}` : ip;
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  const hops =
+    request.headers
+      .get("x-forwarded-for")
+      ?.split(",")
+      .map((s) => s.trim())
+      .filter(Boolean) ?? [];
+  // Last hop is typically appended by the trusted edge proxy.
+  const ip = realIp || hops.at(-1) || "unknown";
+  const ua = request.headers.get("user-agent") ?? "";
+  const base = `${ip}|${shortHash(ua)}`;
+  return extra ? `${base}:${extra}` : base;
+}
+
+export function limitedResponse(retryAfterSec: number) {
+  return Response.json(
+    { error: "rate_limited" },
+    {
+      status: 429,
+      headers: { "retry-after": String(retryAfterSec) },
+    },
+  );
 }

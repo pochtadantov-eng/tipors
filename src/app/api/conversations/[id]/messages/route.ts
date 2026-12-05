@@ -4,12 +4,16 @@ import { id } from "@/lib/ids";
 import { audit } from "@/lib/audit";
 import { listMessages } from "@/lib/messages";
 import { assertMember, requireUser } from "@/lib/session";
+import { limitedResponse, rateLimit } from "@/lib/rate-limit";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function GET(request: Request, ctx: Ctx) {
   const user = await requireUser(request);
   if (user instanceof Response) return user;
+
+  const pollLimited = rateLimit(`msg-poll:${user.id}`, 120, 60_000);
+  if (!pollLimited.ok) return limitedResponse(pollLimited.retryAfterSec);
 
   const { id: conversationId } = await ctx.params;
   if (!(await assertMember(conversationId, user.id))) {
@@ -31,6 +35,9 @@ const postSchema = z.object({
 export async function POST(request: Request, ctx: Ctx) {
   const user = await requireUser(request);
   if (user instanceof Response) return user;
+
+  const writeLimited = rateLimit(`msg-write:${user.id}`, 40, 60_000);
+  if (!writeLimited.ok) return limitedResponse(writeLimited.retryAfterSec);
 
   const { id: conversationId } = await ctx.params;
   if (!(await assertMember(conversationId, user.id))) {

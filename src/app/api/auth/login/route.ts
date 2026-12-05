@@ -2,7 +2,7 @@ import { z } from "zod";
 import { sql } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { createSession, verifyPassword } from "@/lib/mobile-auth";
-import { clientKey, rateLimit } from "@/lib/rate-limit";
+import { clientKey, limitedResponse, rateLimit } from "@/lib/rate-limit";
 
 const schema = z.object({
   email: z.string().email().max(200),
@@ -11,15 +11,7 @@ const schema = z.object({
 
 export async function POST(request: Request) {
   const limited = rateLimit(`login:${clientKey(request)}`, 10, 60_000);
-  if (!limited.ok) {
-    return Response.json(
-      { error: "rate_limited" },
-      {
-        status: 429,
-        headers: { "retry-after": String(limited.retryAfterSec) },
-      },
-    );
-  }
+  if (!limited.ok) return limitedResponse(limited.retryAfterSec);
 
   let json: unknown;
   try {
@@ -34,6 +26,9 @@ export async function POST(request: Request) {
   }
 
   const email = parsed.data.email.toLowerCase();
+  const emailLimited = rateLimit(`login-email:${email}`, 8, 60_000);
+  if (!emailLimited.ok) return limitedResponse(emailLimited.retryAfterSec);
+
   const rows = await sql<{
     id: string;
     display_name: string;

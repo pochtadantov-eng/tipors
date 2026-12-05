@@ -4,7 +4,7 @@ import { id } from "@/lib/ids";
 import { audit } from "@/lib/audit";
 import { createSession, hashPassword } from "@/lib/mobile-auth";
 import { ensureWelcomeConversation, upsertProfile } from "@/lib/session";
-import { clientKey, rateLimit } from "@/lib/rate-limit";
+import { clientKey, limitedResponse, rateLimit } from "@/lib/rate-limit";
 
 const schema = z.object({
   email: z.string().email().max(200),
@@ -14,15 +14,7 @@ const schema = z.object({
 
 export async function POST(request: Request) {
   const limited = rateLimit(`register:${clientKey(request)}`, 5, 60_000);
-  if (!limited.ok) {
-    return Response.json(
-      { error: "rate_limited" },
-      {
-        status: 429,
-        headers: { "retry-after": String(limited.retryAfterSec) },
-      },
-    );
-  }
+  if (!limited.ok) return limitedResponse(limited.retryAfterSec);
 
   let json: unknown;
   try {
