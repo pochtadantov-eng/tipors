@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "sms_unavailable" }, { status: 503 });
   }
 
-  const limited = rateLimit(`otp-start:${clientKey(request)}`, 5, 60_000);
+  const limited = await rateLimit(`otp-start:${clientKey(request)}`, 5, 60_000);
   if (!limited.ok) return limitedResponse(limited.retryAfterSec);
 
   let json: unknown;
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "invalid_phone" }, { status: 400 });
   }
 
-  const phoneLimited = rateLimit(`otp-phone:${phone}`, 3, 60_000);
+  const phoneLimited = await rateLimit(`otp-phone:${phone}`, 3, 60_000);
   if (!phoneLimited.ok) return limitedResponse(phoneLimited.retryAfterSec);
 
   const existing = await sql(`SELECT 1 FROM profiles WHERE phone = $1`, [phone]);

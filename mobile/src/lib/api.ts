@@ -5,7 +5,11 @@ const TOKEN_KEY = "pulse_token";
 const API_BASE_KEY = "pulse_api_base";
 
 const ERROR_TEXT: Record<string, string> = {
-  invalid_credentials: "Неверный пароль для этого номера.",
+  invalid_credentials: "Неверный пароль.",
+  account_not_found:
+    "В базе сейчас нет этой почты. Нажми «Сброс» или «Регистрация» — код с почты восстановит доступ.",
+  password_not_set:
+    "Пароль для этой почты не задан. Нажми «Сброс» или «Регистрация» и подтверди код.",
   password_required: "Для этого номера уже задан пароль. Введите его.",
   invalid_phone: "Номер телефона введён неверно.",
   invalid_body: "Проверьте телефон и пароль.",
@@ -18,8 +22,11 @@ const ERROR_TEXT: Record<string, string> = {
   otp_invalid: "Неверный код из SMS.",
   otp_expired: "Код истёк. Запроси новый.",
   email_code_required: "Нужно подтверждение кодом с почты.",
-  email_send_failed: "Не удалось отправить код на почту.",
-  email_unavailable: "Почтовая отправка не настроена. Добавь Resend в Secrets.",
+  email_send_failed: "Не удалось отправить код на почту. Попробуй позже.",
+  email_domain_required:
+    "Resend шлёт на любые почты только после подтверждения домена. Добавь домен в Resend и поставь EMAIL_FROM с этого домена.",
+  email_unavailable:
+    "Почта не настроена: без кода с email войти нельзя. Нужен Resend.",
 
   phone_taken: "Этот номер уже зарегистрирован. Переключись на «Вход».",
 };

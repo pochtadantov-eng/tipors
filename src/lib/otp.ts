@@ -17,7 +17,7 @@ export function hashOtp(subject: string, code: string): string {
 
 export async function issueEmailOtp(opts: {
   email: string;
-  purpose: "register" | "login";
+  purpose: "register" | "login" | "reset";
   passwordHash?: string | null;
   displayName?: string | null;
 }): Promise<string> {
@@ -44,7 +44,7 @@ export async function issueEmailOtp(opts: {
 export async function consumeEmailOtp(
   email: string,
   code: string,
-  purpose: "register" | "login",
+  purpose: "register" | "login" | "reset",
 ): Promise<
   | {
       ok: true;

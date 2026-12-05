@@ -1,28 +1,46 @@
 import { createHash } from "node:crypto";
+import { sql } from "@/lib/db";
 
-type Bucket = { count: number; resetAt: number };
-
-const buckets = new Map<string, Bucket>();
-
-/** Simple in-memory fixed window. Good enough for a single Node instance. */
-export function rateLimit(
+/**
+ * Shared fixed-window limiter stored in Postgres/PGlite so every instance
+ * sees the same counters (unlike in-memory Maps on serverless).
+ */
+export async function rateLimit(
   key: string,
   limit: number,
   windowMs: number,
-): { ok: true } | { ok: false; retryAfterSec: number } {
-  const now = Date.now();
-  const existing = buckets.get(key);
-  if (!existing || existing.resetAt <= now) {
-    buckets.set(key, { count: 1, resetAt: now + windowMs });
-    return { ok: true };
-  }
-  if (existing.count >= limit) {
+): Promise<{ ok: true } | { ok: false; retryAfterSec: number }> {
+  const resetAt = new Date(Date.now() + windowMs);
+  const rows = await sql<{ hit_count: number; reset_at: string | Date }>(
+    `INSERT INTO rate_limit_buckets (bucket_key, hit_count, reset_at)
+     VALUES ($1, 1, $2)
+     ON CONFLICT (bucket_key) DO UPDATE
+     SET
+       hit_count = CASE
+         WHEN rate_limit_buckets.reset_at <= NOW() THEN 1
+         ELSE rate_limit_buckets.hit_count + 1
+       END,
+       reset_at = CASE
+         WHEN rate_limit_buckets.reset_at <= NOW() THEN EXCLUDED.reset_at
+         ELSE rate_limit_buckets.reset_at
+       END
+     RETURNING hit_count, reset_at`,
+    [key, resetAt.toISOString()],
+  );
+
+  const row = rows[0];
+  if (!row) return { ok: true };
+
+  if (row.hit_count > limit) {
+    const end =
+      typeof row.reset_at === "string"
+        ? Date.parse(row.reset_at)
+        : row.reset_at.getTime();
     return {
       ok: false,
-      retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
+      retryAfterSec: Math.max(1, Math.ceil((end - Date.now()) / 1000)),
     };
   }
-  existing.count += 1;
   return { ok: true };
 }
 

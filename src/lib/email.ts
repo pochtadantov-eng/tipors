@@ -3,13 +3,18 @@ export function emailConfigured(): boolean {
   return Boolean(process.env.RESEND_API_KEY?.trim());
 }
 
-function allowLocalLogTransport(): boolean {
-  // Local PGlite only — never on published host.
+/** Local PGlite only — never on published host. */
+export function allowLocalLogTransport(): boolean {
   return (
     !process.env.CURSOR_APP_ID &&
     !process.env.VERCEL &&
     !process.env.DATABASE_URL
   );
+}
+
+/** True when we can deliver a code (Resend or local console fallback). */
+export function emailDeliveryReady(): boolean {
+  return emailConfigured() || allowLocalLogTransport();
 }
 
 export async function sendEmail(opts: {
@@ -45,7 +50,19 @@ export async function sendEmail(opts: {
 
   if (!res.ok) {
     const body = await res.text().catch(() => "");
-    console.error("[email] resend_failed", res.status, body.slice(0, 200));
+    console.error("[email] resend_failed", res.status, body.slice(0, 300));
+    const lower = body.toLowerCase();
+    if (
+      lower.includes("only send testing emails") ||
+      lower.includes("verify a domain") ||
+      lower.includes("domain is not verified") ||
+      lower.includes("not verified")
+    ) {
+      throw new Error("email_domain_required");
+    }
+    if (res.status === 401 || res.status === 403) {
+      throw new Error("email_send_failed");
+    }
     throw new Error("email_send_failed");
   }
 }

@@ -6,13 +6,13 @@ type Ctx = { params: Promise<{ id: string }> };
 
 /** SSE stream: polls membership-scoped messages. Fine for ~1k users on one conversation. */
 export async function GET(request: Request, ctx: Ctx) {
-  const limited = rateLimit(`sse:${clientKey(request)}`, 20, 60_000);
+  const limited = await rateLimit(`sse:${clientKey(request)}`, 20, 60_000);
   if (!limited.ok) return limitedResponse(limited.retryAfterSec);
 
   const user = await requireUser(request);
   if (user instanceof Response) return user;
 
-  const userLimited = rateLimit(`sse-user:${user.id}`, 30, 60_000);
+  const userLimited = await rateLimit(`sse-user:${user.id}`, 30, 60_000);
   if (!userLimited.ok) return limitedResponse(userLimited.retryAfterSec);
 
   const { id: conversationId } = await ctx.params;

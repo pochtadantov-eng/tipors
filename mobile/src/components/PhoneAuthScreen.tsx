@@ -21,7 +21,7 @@ import {
 import { SilkBackground } from "./SilkBackground";
 import { TypingDots } from "./TypingDots";
 
-export type AuthMode = "register" | "login";
+export type AuthMode = "register" | "login" | "reset";
 type AuthStep = "credentials" | "code";
 
 type Props = {
@@ -32,8 +32,13 @@ type Props = {
     password: string,
     mode: AuthMode,
     displayName?: string,
+  ) => Promise<{ needsCode: boolean }>;
+  onVerify: (
+    email: string,
+    code: string,
+    password: string,
+    mode: AuthMode,
   ) => Promise<void>;
-  onVerify: (email: string, code: string, mode: AuthMode) => Promise<void>;
 };
 
 export function PhoneAuthScreen({ busy, error, onStart, onVerify }: Props) {
@@ -65,7 +70,8 @@ export function PhoneAuthScreen({ busy, error, onStart, onVerify }: Props) {
   const canCredentials = useMemo(
     () =>
       email.includes("@") &&
-      password.trim().length >= (mode === "register" ? 8 : 1) &&
+      password.trim().length >=
+        (mode === "register" || mode === "reset" ? 8 : 1) &&
       !busy &&
       !needsPublicServer,
     [email, password, busy, needsPublicServer, mode],
@@ -120,7 +126,9 @@ export function PhoneAuthScreen({ busy, error, onStart, onVerify }: Props) {
             <Text style={styles.welcome}>Welcome to Pulse</Text>
             <Text style={styles.hint}>
               {step === "credentials"
-                ? "Email + пароль, затем код из письма"
+                ? mode === "reset"
+                  ? "Новый пароль + код с почты"
+                  : "Email + пароль, затем код из письма"
                 : `Код отправлен на ${email}`}
             </Text>
           </View>
@@ -128,6 +136,19 @@ export function PhoneAuthScreen({ busy, error, onStart, onVerify }: Props) {
           {step === "credentials" ? (
             <>
               <View style={styles.tabs}>
+                <Pressable
+                  onPress={() => setMode("login")}
+                  style={[styles.tab, mode === "login" && styles.tabActive]}
+                >
+                  <Text
+                    style={[
+                      styles.tabText,
+                      mode === "login" && styles.tabTextActive,
+                    ]}
+                  >
+                    Вход
+                  </Text>
+                </Pressable>
                 <Pressable
                   onPress={() => setMode("register")}
                   style={[styles.tab, mode === "register" && styles.tabActive]}
@@ -142,16 +163,16 @@ export function PhoneAuthScreen({ busy, error, onStart, onVerify }: Props) {
                   </Text>
                 </Pressable>
                 <Pressable
-                  onPress={() => setMode("login")}
-                  style={[styles.tab, mode === "login" && styles.tabActive]}
+                  onPress={() => setMode("reset")}
+                  style={[styles.tab, mode === "reset" && styles.tabActive]}
                 >
                   <Text
                     style={[
                       styles.tabText,
-                      mode === "login" && styles.tabTextActive,
+                      mode === "reset" && styles.tabTextActive,
                     ]}
                   >
-                    Вход
+                    Сброс
                   </Text>
                 </Pressable>
               </View>
@@ -207,17 +228,23 @@ export function PhoneAuthScreen({ busy, error, onStart, onVerify }: Props) {
                   <TextInput
                     style={styles.phoneInput}
                     placeholder={
-                      mode === "register" ? "Пароль (min 8)" : "Пароль"
+                      mode === "register" || mode === "reset"
+                        ? "Пароль (min 8)"
+                        : "Пароль"
                     }
                     placeholderTextColor="rgba(70,60,100,0.45)"
                     secureTextEntry
                     value={password}
                     onChangeText={setPassword}
                     autoComplete={
-                      mode === "register" ? "password-new" : "password"
+                      mode === "register" || mode === "reset"
+                        ? "password-new"
+                        : "password"
                     }
                     textContentType={
-                      mode === "register" ? "newPassword" : "password"
+                      mode === "register" || mode === "reset"
+                        ? "newPassword"
+                        : "password"
                     }
                   />
                 </View>
@@ -292,9 +319,16 @@ export function PhoneAuthScreen({ busy, error, onStart, onVerify }: Props) {
                   password.trim(),
                   mode,
                   displayName.trim() || undefined,
-                ).then(() => setStep("code"));
+                ).then((result) => {
+                  if (result.needsCode) setStep("code");
+                });
               } else {
-                void onVerify(email.trim(), code.trim(), mode);
+                void onVerify(
+                  email.trim(),
+                  code.trim(),
+                  password.trim(),
+                  mode,
+                );
               }
             }}
             style={({ pressed }) => [
@@ -331,7 +365,7 @@ export function PhoneAuthScreen({ busy, error, onStart, onVerify }: Props) {
           ) : null}
 
           <Text style={styles.legal}>
-            При регистрации и при каждом входе на почту приходит код.
+            Без кода с почты сессия не выдаётся — чужой email занять нельзя.
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>

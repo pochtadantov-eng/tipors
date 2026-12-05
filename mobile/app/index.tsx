@@ -14,7 +14,7 @@ import { useAuth } from "../src/state/auth";
 import { PhoneAuthScreen } from "../src/components/PhoneAuthScreen";
 
 export default function HomeScreen() {
-  const { user, ready, startEmailAuth, verifyEmailAuth, logout } = useAuth();
+  const { user, ready, startEmailAuth, verifyEmailAuth } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -46,7 +46,7 @@ export default function HomeScreen() {
           setBusy(true);
           setError(null);
           try {
-            await startEmailAuth(email, password, mode, displayName);
+            return await startEmailAuth(email, password, mode, displayName);
           } catch (e: unknown) {
             setError(e instanceof Error ? e.message : "Ошибка");
             throw e;
@@ -54,11 +54,11 @@ export default function HomeScreen() {
             setBusy(false);
           }
         }}
-        onVerify={async (email, code, mode) => {
+        onVerify={async (email, code, password, mode) => {
           setBusy(true);
           setError(null);
           try {
-            await verifyEmailAuth(email, code, mode);
+            await verifyEmailAuth(email, code, password, mode);
           } catch (e: unknown) {
             setError(e instanceof Error ? e.message : "Ошибка");
           } finally {
@@ -76,12 +76,9 @@ export default function HomeScreen() {
           <Text style={styles.brandSm}>Pulse</Text>
           <Text style={styles.sub}>
             {user.displayName}
-            {user.phone ? ` · ${user.phone}` : ""}
+            {user.username ? ` · @${user.username}` : ""}
           </Text>
         </View>
-        <Pressable onPress={() => void logout()}>
-          <Text style={styles.switch}>Выйти</Text>
-        </Pressable>
       </View>
 
       {error ? <Text style={styles.errorPad}>{error}</Text> : null}
@@ -91,7 +88,7 @@ export default function HomeScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ padding: 12, gap: 8 }}
         ListEmptyComponent={
-          <Text style={styles.sub}>Чатов пока нет — напиши первому в общем чате.</Text>
+          <Text style={styles.sub}>Чатов пока нет — открой ИИ-ассистента.</Text>
         }
         renderItem={({ item }) => (
           <Link href={`/chat/${item.id}`} asChild>

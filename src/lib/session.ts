@@ -1,11 +1,13 @@
-import { getIdentity, requireIdentity } from "../../cursor/identity";
+import { getIdentity } from "../../cursor/identity";
 import { sql } from "./db";
 import { audit } from "./audit";
-import { userFromBearer } from "./mobile-auth";
+import { userFromRequest } from "./mobile-auth";
+import { ensureUsername } from "./username";
 
 export type SessionUser = {
   id: string;
   displayName: string;
+  username: string | null;
   email: string | null;
   phone?: string | null;
 };
@@ -13,31 +15,22 @@ export type SessionUser = {
 export async function requireUser(
   request: Request,
 ): Promise<SessionUser | Response> {
-  // IPA / mobile: Authorization Bearer <session>
-  const bearerUser = await userFromBearer(request.headers.get("authorization"));
-  if (bearerUser) {
+  // Pulse sessions only (cookie or Bearer). No Cursor-identity bypass on public app.
+  const sessionUser = await userFromRequest(request);
+  if (sessionUser) {
     await sql(`UPDATE profiles SET last_seen_at = NOW() WHERE id = $1`, [
-      bearerUser.id,
+      sessionUser.id,
     ]);
-    return bearerUser;
+    const username =
+      sessionUser.username ||
+      (await ensureUsername(
+        sessionUser.id,
+        sessionUser.email || sessionUser.displayName || sessionUser.id,
+      ));
+    return { ...sessionUser, username };
   }
 
-  // Web (Cursor private/team app)
-  const identity = await requireIdentity(request);
-  if (identity instanceof Response) {
-    // If Cursor identity missing, still 401 (mobile should send Bearer)
-    return identity;
-  }
-
-  const userId = identity.sub;
-  const email = identity.email?.trim() ? identity.email : null;
-  const displayName =
-    identity.name?.trim() ||
-    email?.split("@")[0] ||
-    `user_${userId.slice(0, 6)}`;
-
-  await upsertProfile(userId, displayName, email);
-  return { id: userId, displayName, email };
+  return Response.json({ error: "unauthorized" }, { status: 401 });
 }
 
 export async function upsertProfile(
@@ -72,6 +65,24 @@ export async function upsertProfile(
   }
 }
 
+/** Stable bot profile for the built-in AI assistant chat. */
+export const AI_ASSISTANT_ID = "usr_pulse_ai";
+export const AI_ASSISTANT_NAME = "ИИ-ассистент";
+export const AI_CHAT_TITLE = "ИИ-Pampik";
+
+export async function ensureAiAssistantProfile() {
+  const existing = await sql<{ id: string }>(
+    `SELECT id FROM profiles WHERE id = $1`,
+    [AI_ASSISTANT_ID],
+  );
+  if (existing.length > 0) return;
+  await sql(
+    `INSERT INTO profiles (id, display_name, email, password_hash)
+     VALUES ($1, $2, NULL, NULL)`,
+    [AI_ASSISTANT_ID, AI_ASSISTANT_NAME],
+  );
+}
+
 export async function ensureWelcomeConversation(
   userId: string,
   displayName: string,
@@ -82,25 +93,32 @@ export async function ensureWelcomeConversation(
   );
   if (Number(rows[0]?.c ?? 0) > 0) return;
 
+  await ensureAiAssistantProfile();
+
   const { id } = await import("./ids");
   const conversationId = id("cnv");
   const messageId = id("msg");
 
   await sql(
-    `INSERT INTO conversations (id, kind, title, created_by) VALUES ($1, 'group', $2, $3)`,
-    [conversationId, "Общий чат", userId],
+    `INSERT INTO conversations (id, kind, title, created_by) VALUES ($1, 'ai', $2, $3)`,
+    [conversationId, AI_CHAT_TITLE, userId],
   );
   await sql(
     `INSERT INTO conversation_members (conversation_id, user_id) VALUES ($1, $2)`,
     [conversationId, userId],
   );
   await sql(
+    `INSERT INTO conversation_members (conversation_id, user_id) VALUES ($1, $2)
+     ON CONFLICT DO NOTHING`,
+    [conversationId, AI_ASSISTANT_ID],
+  );
+  await sql(
     `INSERT INTO messages (id, conversation_id, sender_id, body) VALUES ($1, $2, $3, $4)`,
     [
       messageId,
       conversationId,
-      userId,
-      `Привет, ${displayName}! Это твой мессенджер. Пиши сюда — сообщения сохраняются и обновляются в реальном времени.`,
+      AI_ASSISTANT_ID,
+      `Привет, ${displayName}! Я ИИ-ассистент Pulse. Пока я учусь — скоро стану умнее. Пиши сюда, сообщения сохраняются.`,
     ],
   );
 }
@@ -118,13 +136,14 @@ export async function assertMember(
 
 /** Optional probe — does not 401. */
 export async function peekUser(request: Request): Promise<SessionUser | null> {
-  const bearerUser = await userFromBearer(request.headers.get("authorization"));
-  if (bearerUser) return bearerUser;
+  const sessionUser = await userFromRequest(request);
+  if (sessionUser) return sessionUser;
   const identity = await getIdentity(request);
   if (!identity.verified) return null;
   return {
     id: identity.sub,
     displayName: identity.name || identity.email || identity.sub,
+    username: null,
     email: identity.email || null,
   };
 }

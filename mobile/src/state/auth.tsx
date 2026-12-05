@@ -10,7 +10,7 @@ import {
 import { api, getToken, setToken } from "../lib/api";
 import type { User } from "../lib/types";
 
-type AuthMode = "register" | "login";
+type AuthMode = "register" | "login" | "reset";
 
 type AuthCtx = {
   user: User | null;
@@ -20,10 +20,11 @@ type AuthCtx = {
     password: string,
     mode: AuthMode,
     displayName?: string,
-  ) => Promise<void>;
+  ) => Promise<{ needsCode: boolean }>;
   verifyEmailAuth: (
     email: string,
     code: string,
+    password: string,
     mode: AuthMode,
   ) => Promise<void>;
   logout: () => Promise<void>;
@@ -64,17 +65,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         method: "POST",
         body: JSON.stringify({ email, password, mode, displayName }),
       });
+      return { needsCode: true };
     },
     [],
   );
 
   const verifyEmailAuth = useCallback(
-    async (email: string, code: string, mode: AuthMode) => {
+    async (email: string, code: string, password: string, mode: AuthMode) => {
       const data = await api<{ token: string; user: User }>(
         "/api/auth/email/verify",
         {
           method: "POST",
-          body: JSON.stringify({ email, code, mode }),
+          body: JSON.stringify({ email, code, password, mode }),
         },
       );
       await setToken(data.token);

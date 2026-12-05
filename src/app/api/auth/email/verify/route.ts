@@ -2,20 +2,27 @@ import { z } from "zod";
 import { sql } from "@/lib/db";
 import { id } from "@/lib/ids";
 import { audit } from "@/lib/audit";
-import { createSession } from "@/lib/mobile-auth";
+import {
+  createSession,
+  normalizeEmail,
+  sessionCookieHeader,
+  verifyPassword,
+} from "@/lib/mobile-auth";
 import { consumeEmailOtp } from "@/lib/otp";
 import { clientKey, limitedResponse, rateLimit } from "@/lib/rate-limit";
 import { ensureWelcomeConversation, upsertProfile } from "@/lib/session";
+import { ensureUsername } from "@/lib/username";
 
 const schema = z.object({
   email: z.string().email().max(200),
   code: z.string().trim().min(4).max(10),
-  mode: z.enum(["register", "login"]),
+  password: z.string().min(1).max(128),
+  mode: z.enum(["register", "login", "reset"]),
 });
 
-/** Step 2: prove inbox ownership with the emailed code, then issue a session. */
+/** Step 2: prove inbox + re-check password, then issue a session. */
 export async function POST(request: Request) {
-  const limited = rateLimit(`email-verify:${clientKey(request)}`, 12, 60_000);
+  const limited = await rateLimit(`email-verify:${clientKey(request)}`, 12, 60_000);
   if (!limited.ok) return limitedResponse(limited.retryAfterSec);
 
   let json: unknown;
@@ -30,11 +37,21 @@ export async function POST(request: Request) {
     return Response.json({ error: "invalid_body" }, { status: 400 });
   }
 
-  const email = parsed.data.email.toLowerCase();
-  const emailLimited = rateLimit(`email-verify-addr:${email}`, 10, 60_000);
+  const email = normalizeEmail(parsed.data.email);
+  const emailLimited = await rateLimit(`email-verify-addr:${email}`, 10, 60_000);
   if (!emailLimited.ok) return limitedResponse(emailLimited.retryAfterSec);
 
-  const consumed = await consumeEmailOtp(email, parsed.data.code, parsed.data.mode);
+  const otpPurpose =
+    parsed.data.mode === "register"
+      ? "register"
+      : parsed.data.mode === "reset"
+        ? "reset"
+        : "login";
+  const consumed = await consumeEmailOtp(
+    email,
+    parsed.data.code,
+    otpPurpose,
+  );
   if (!consumed.ok) {
     const map = {
       invalid: "otp_invalid",
@@ -53,24 +70,98 @@ export async function POST(request: Request) {
     if (!consumed.passwordHash) {
       return Response.json({ error: "otp_invalid" }, { status: 401 });
     }
-    const taken = await sql(`SELECT 1 FROM profiles WHERE email = $1`, [email]);
-    if (taken.length > 0) {
+    const passwordMatches = await verifyPassword(
+      parsed.data.password,
+      consumed.passwordHash,
+    );
+    if (!passwordMatches) {
+      return Response.json({ error: "invalid_credentials" }, { status: 401 });
+    }
+
+    const existing = await sql<{ id: string; password_hash: string | null }>(
+      `SELECT id, password_hash FROM profiles WHERE lower(trim(email)) = $1`,
+      [email],
+    );
+    if (existing[0]?.password_hash) {
       return Response.json({ error: "email_taken" }, { status: 409 });
     }
-    userId = id("usr");
+
     displayName = consumed.displayName?.trim() || email.split("@")[0] || "User";
-    await upsertProfile(userId, displayName, email, consumed.passwordHash);
-    await ensureWelcomeConversation(userId, displayName);
-    await audit(userId, "auth.register");
-    created = true;
+    if (existing[0]) {
+      // Claim shell profile (email without password).
+      userId = existing[0].id;
+      await sql(
+        `UPDATE profiles
+         SET password_hash = $2, display_name = $3, email = $4, last_seen_at = NOW()
+         WHERE id = $1`,
+        [userId, consumed.passwordHash, displayName, email],
+      );
+      await ensureWelcomeConversation(userId, displayName);
+      await audit(userId, "auth.register_claim");
+    } else {
+      userId = id("usr");
+      await upsertProfile(userId, displayName, email, consumed.passwordHash);
+      await ensureWelcomeConversation(userId, displayName);
+      await audit(userId, "auth.register");
+      created = true;
+    }
+  } else if (parsed.data.mode === "reset") {
+    if (!consumed.passwordHash) {
+      return Response.json({ error: "otp_invalid" }, { status: 401 });
+    }
+    const passwordMatches = await verifyPassword(
+      parsed.data.password,
+      consumed.passwordHash,
+    );
+    if (!passwordMatches) {
+      return Response.json({ error: "invalid_credentials" }, { status: 401 });
+    }
+    const rows = await sql<{ id: string; display_name: string }>(
+      `SELECT id, display_name FROM profiles WHERE lower(trim(email)) = $1`,
+      [email],
+    );
+    const row = rows[0];
+    displayName =
+      consumed.displayName?.trim() ||
+      row?.display_name ||
+      email.split("@")[0] ||
+      "User";
+    if (row) {
+      userId = row.id;
+      await sql(
+        `UPDATE profiles SET password_hash = $2, email = $3, display_name = COALESCE(display_name, $4), last_seen_at = NOW() WHERE id = $1`,
+        [userId, consumed.passwordHash, email, displayName],
+      );
+      await audit(userId, "auth.password_reset");
+    } else {
+      userId = id("usr");
+      await upsertProfile(userId, displayName, email, consumed.passwordHash);
+      await ensureWelcomeConversation(userId, displayName);
+      await audit(userId, "auth.password_reset_create");
+      created = true;
+    }
   } else {
     const rows = await sql<{
       id: string;
       display_name: string;
       email: string | null;
-    }>(`SELECT id, display_name, email FROM profiles WHERE email = $1`, [email]);
+      password_hash: string | null;
+    }>(
+      `SELECT id, display_name, email, password_hash FROM profiles WHERE lower(trim(email)) = $1`,
+      [email],
+    );
     const row = rows[0];
-    if (!row) {
+    if (!row?.password_hash) {
+      return Response.json(
+        { error: row ? "password_not_set" : "account_not_found" },
+        { status: 401 },
+      );
+    }
+    const passwordMatches = await verifyPassword(
+      parsed.data.password,
+      row.password_hash,
+    );
+    if (!passwordMatches) {
       return Response.json({ error: "invalid_credentials" }, { status: 401 });
     }
     userId = row.id;
@@ -81,13 +172,20 @@ export async function POST(request: Request) {
     await audit(userId, "auth.login");
   }
 
+  const username = await ensureUsername(userId, email || displayName);
   const token = await createSession(userId);
   return Response.json(
     {
       token,
       created,
-      user: { id: userId, displayName, email },
+      user: { id: userId, displayName, username, email },
     },
-    { status: created ? 201 : 200 },
+    {
+      status: created ? 201 : 200,
+      headers: {
+        "set-cookie": sessionCookieHeader(token),
+        "cache-control": "private, no-store",
+      },
+    },
   );
 }

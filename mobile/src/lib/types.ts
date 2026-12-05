@@ -1,6 +1,7 @@
 export type User = {
   id: string;
   displayName: string;
+  username?: string | null;
   email: string | null;
   phone?: string | null;
 };

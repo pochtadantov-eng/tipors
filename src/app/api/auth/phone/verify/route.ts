@@ -2,7 +2,7 @@ import { z } from "zod";
 import { sql } from "@/lib/db";
 import { id } from "@/lib/ids";
 import { audit } from "@/lib/audit";
-import { createSession } from "@/lib/mobile-auth";
+import { createSession, sessionCookieHeader } from "@/lib/mobile-auth";
 import { consumePhoneOtp } from "@/lib/otp";
 import { normalizePhone } from "@/lib/phone";
 import { clientKey, limitedResponse, rateLimit } from "@/lib/rate-limit";
@@ -23,7 +23,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "sms_unavailable" }, { status: 503 });
   }
 
-  const limited = rateLimit(`otp-verify:${clientKey(request)}`, 10, 60_000);
+  const limited = await rateLimit(`otp-verify:${clientKey(request)}`, 10, 60_000);
   if (!limited.ok) return limitedResponse(limited.retryAfterSec);
 
   let json: unknown;
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "invalid_phone" }, { status: 400 });
   }
 
-  const phoneLimited = rateLimit(`otp-verify-phone:${phone}`, 8, 60_000);
+  const phoneLimited = await rateLimit(`otp-verify-phone:${phone}`, 8, 60_000);
   if (!phoneLimited.ok) return limitedResponse(phoneLimited.retryAfterSec);
 
   const result = await consumePhoneOtp(phone, parsed.data.code, parsed.data.mode);
@@ -99,13 +99,21 @@ export async function POST(request: Request) {
     await audit(userId, "auth.phone_login");
   }
 
+  const { ensureUsername } = await import("@/lib/username");
+  const username = await ensureUsername(userId, phone || displayName);
   const token = await createSession(userId);
   return Response.json(
     {
       token,
       created,
-      user: { id: userId, displayName, email, phone },
+      user: { id: userId, displayName, username, email, phone },
     },
-    { status: created ? 201 : 200 },
+    {
+      status: created ? 201 : 200,
+      headers: {
+        "set-cookie": sessionCookieHeader(token),
+        "cache-control": "private, no-store",
+      },
+    },
   );
 }
