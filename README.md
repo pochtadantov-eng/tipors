@@ -1,11 +1,13 @@
 # Pulse — мессенджер
 
 Первый рабочий срез: **чаты + realtime + веб-клиент + мобильный клиент + изоляция по участникам**.  
-Вход сейчас — по **email + паролю** (Регистрация / Вход).
+Вход: **email + пароль**, затем **код из письма** (и при регистрации, и при каждом повторном входе).
 
 Регистрация по **номеру телефона** только через **SMS OTP** (`/api/auth/phone/start` → `/api/auth/phone/verify`) и требует секреты Twilio:
 `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`.
 Пока они не заданы, phone signup отключён (так требует public security review).
+
+Для email-кодов нужны секреты Resend: `RESEND_API_KEY` и опционально `EMAIL_FROM`.
 
 ## Запуск
 

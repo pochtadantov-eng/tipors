@@ -9,10 +9,88 @@ export function generateOtpCode(): string {
   return String(randomInt(100000, 1000000));
 }
 
-export function hashOtp(phone: string, code: string): string {
+export function hashOtp(subject: string, code: string): string {
   return createHash("sha256")
-    .update(`${phone}:${code}`)
+    .update(`${subject}:${code}`)
     .digest("hex");
+}
+
+export async function issueEmailOtp(opts: {
+  email: string;
+  purpose: "register" | "login";
+  passwordHash?: string | null;
+  displayName?: string | null;
+}): Promise<string> {
+  const code = generateOtpCode();
+  const expires = new Date(Date.now() + OTP_TTL_MS).toISOString();
+  await sql(`DELETE FROM email_otps WHERE email = $1`, [opts.email]);
+  await sql(
+    `INSERT INTO email_otps
+      (id, email, code_hash, purpose, password_hash, display_name, expires_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      id("eotp"),
+      opts.email,
+      hashOtp(opts.email, code),
+      opts.purpose,
+      opts.passwordHash ?? null,
+      opts.displayName ?? null,
+      expires,
+    ],
+  );
+  return code;
+}
+
+export async function consumeEmailOtp(
+  email: string,
+  code: string,
+  purpose: "register" | "login",
+): Promise<
+  | {
+      ok: true;
+      passwordHash: string | null;
+      displayName: string | null;
+    }
+  | { ok: false; reason: "invalid" | "expired" | "locked" }
+> {
+  const rows = await sql<{
+    id: string;
+    code_hash: string;
+    purpose: string;
+    password_hash: string | null;
+    display_name: string | null;
+    attempts: number;
+    expires_at: string;
+  }>(
+    `SELECT id, code_hash, purpose, password_hash, display_name, attempts,
+            expires_at::text
+     FROM email_otps WHERE email = $1
+     ORDER BY created_at DESC LIMIT 1`,
+    [email],
+  );
+  const row = rows[0];
+  if (!row) return { ok: false, reason: "invalid" };
+  if (row.purpose !== purpose) return { ok: false, reason: "invalid" };
+  if (new Date(row.expires_at).getTime() < Date.now()) {
+    await sql(`DELETE FROM email_otps WHERE id = $1`, [row.id]);
+    return { ok: false, reason: "expired" };
+  }
+  if (row.attempts >= MAX_ATTEMPTS) return { ok: false, reason: "locked" };
+
+  const match = row.code_hash === hashOtp(email, code.trim());
+  if (!match) {
+    await sql(`UPDATE email_otps SET attempts = attempts + 1 WHERE id = $1`, [
+      row.id,
+    ]);
+    return { ok: false, reason: "invalid" };
+  }
+
+  await sql(`DELETE FROM email_otps WHERE email = $1`, [email]);
+  return {
+    ok: true,
+    passwordHash: row.password_hash,
+    displayName: row.display_name,
+  };
 }
 
 export async function issuePhoneOtp(

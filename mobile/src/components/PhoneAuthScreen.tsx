@@ -22,25 +22,29 @@ import { SilkBackground } from "./SilkBackground";
 import { TypingDots } from "./TypingDots";
 
 export type AuthMode = "register" | "login";
+type AuthStep = "credentials" | "code";
 
 type Props = {
   busy: boolean;
   error: string | null;
-  onContinue: (
+  onStart: (
     email: string,
     password: string,
     mode: AuthMode,
     displayName?: string,
-  ) => void;
+  ) => Promise<void>;
+  onVerify: (email: string, code: string, mode: AuthMode) => Promise<void>;
 };
 
-export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
+export function PhoneAuthScreen({ busy, error, onStart, onVerify }: Props) {
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView>(null);
   const [mode, setMode] = useState<AuthMode>("register");
+  const [step, setStep] = useState<AuthStep>("credentials");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [code, setCode] = useState("");
   const [server, setServer] = useState(getApiBase());
   const [serverSaved, setServerSaved] = useState(false);
 
@@ -58,13 +62,18 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
 
   const needsPublicServer = !server.trim() || isLoopbackApi(server);
 
-  const canContinue = useMemo(
+  const canCredentials = useMemo(
     () =>
       email.includes("@") &&
       password.trim().length >= (mode === "register" ? 8 : 1) &&
       !busy &&
       !needsPublicServer,
     [email, password, busy, needsPublicServer, mode],
+  );
+
+  const canCode = useMemo(
+    () => code.trim().length >= 4 && !busy && !needsPublicServer,
+    [code, busy, needsPublicServer],
   );
 
   return (
@@ -110,42 +119,111 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
             <Text style={styles.brand}>Pulse</Text>
             <Text style={styles.welcome}>Welcome to Pulse</Text>
             <Text style={styles.hint}>
-              {mode === "register"
-                ? "Создай аккаунт по email"
-                : "Войди по email и паролю"}
+              {step === "credentials"
+                ? "Email + пароль, затем код из письма"
+                : `Код отправлен на ${email}`}
             </Text>
           </View>
 
-          <View style={styles.tabs}>
-            <Pressable
-              onPress={() => setMode("register")}
-              style={[styles.tab, mode === "register" && styles.tabActive]}
-            >
-              <Text
-                style={[
-                  styles.tabText,
-                  mode === "register" && styles.tabTextActive,
-                ]}
-              >
-                Регистрация
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setMode("login")}
-              style={[styles.tab, mode === "login" && styles.tabActive]}
-            >
-              <Text
-                style={[
-                  styles.tabText,
-                  mode === "login" && styles.tabTextActive,
-                ]}
-              >
-                Вход
-              </Text>
-            </Pressable>
-          </View>
+          {step === "credentials" ? (
+            <>
+              <View style={styles.tabs}>
+                <Pressable
+                  onPress={() => setMode("register")}
+                  style={[styles.tab, mode === "register" && styles.tabActive]}
+                >
+                  <Text
+                    style={[
+                      styles.tabText,
+                      mode === "register" && styles.tabTextActive,
+                    ]}
+                  >
+                    Регистрация
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setMode("login")}
+                  style={[styles.tab, mode === "login" && styles.tabActive]}
+                >
+                  <Text
+                    style={[
+                      styles.tabText,
+                      mode === "login" && styles.tabTextActive,
+                    ]}
+                  >
+                    Вход
+                  </Text>
+                </Pressable>
+              </View>
 
-          {mode === "register" ? (
+              {mode === "register" ? (
+                <View style={styles.glass}>
+                  <BlurView
+                    intensity={28}
+                    tint="light"
+                    style={StyleSheet.absoluteFill}
+                  />
+                  <View style={styles.glassInner}>
+                    <TextInput
+                      style={styles.phoneInput}
+                      placeholder="Имя в чатах"
+                      placeholderTextColor="rgba(70,60,100,0.45)"
+                      value={displayName}
+                      onChangeText={setDisplayName}
+                    />
+                  </View>
+                </View>
+              ) : null}
+
+              <View style={styles.glass}>
+                <BlurView
+                  intensity={28}
+                  tint="light"
+                  style={StyleSheet.absoluteFill}
+                />
+                <View style={styles.glassInner}>
+                  <TextInput
+                    style={styles.phoneInput}
+                    placeholder="Email"
+                    placeholderTextColor="rgba(70,60,100,0.45)"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    value={email}
+                    onChangeText={setEmail}
+                    autoComplete="email"
+                    textContentType="emailAddress"
+                  />
+                </View>
+              </View>
+
+              <View style={styles.glass}>
+                <BlurView
+                  intensity={28}
+                  tint="light"
+                  style={StyleSheet.absoluteFill}
+                />
+                <View style={styles.glassInner}>
+                  <TextInput
+                    style={styles.phoneInput}
+                    placeholder={
+                      mode === "register" ? "Пароль (min 8)" : "Пароль"
+                    }
+                    placeholderTextColor="rgba(70,60,100,0.45)"
+                    secureTextEntry
+                    value={password}
+                    onChangeText={setPassword}
+                    autoComplete={
+                      mode === "register" ? "password-new" : "password"
+                    }
+                    textContentType={
+                      mode === "register" ? "newPassword" : "password"
+                    }
+                  />
+                </View>
+              </View>
+            </>
+          ) : (
             <View style={styles.glass}>
               <BlurView
                 intensity={28}
@@ -154,61 +232,17 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
               />
               <View style={styles.glassInner}>
                 <TextInput
-                  style={styles.phoneInput}
-                  placeholder="Имя в чатах"
+                  style={[styles.phoneInput, styles.codeInput]}
+                  placeholder="Код из письма"
                   placeholderTextColor="rgba(70,60,100,0.45)"
-                  value={displayName}
-                  onChangeText={setDisplayName}
+                  keyboardType="number-pad"
+                  value={code}
+                  onChangeText={(t) => setCode(t.replace(/\D/g, "").slice(0, 8))}
+                  textContentType="oneTimeCode"
                 />
               </View>
             </View>
-          ) : null}
-
-          <View style={styles.glass}>
-            <BlurView
-              intensity={28}
-              tint="light"
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={styles.glassInner}>
-              <TextInput
-                style={styles.phoneInput}
-                placeholder="Email"
-                placeholderTextColor="rgba(70,60,100,0.45)"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                value={email}
-                onChangeText={setEmail}
-                autoComplete="email"
-                textContentType="emailAddress"
-              />
-            </View>
-          </View>
-
-          <View style={styles.glass}>
-            <BlurView
-              intensity={28}
-              tint="light"
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={styles.glassInner}>
-              <TextInput
-                style={styles.phoneInput}
-                placeholder={
-                  mode === "register" ? "Пароль (min 8)" : "Пароль"
-                }
-                placeholderTextColor="rgba(70,60,100,0.45)"
-                secureTextEntry
-                value={password}
-                onChangeText={setPassword}
-                autoComplete={mode === "register" ? "password-new" : "password"}
-                textContentType={
-                  mode === "register" ? "newPassword" : "password"
-                }
-              />
-            </View>
-          </View>
+          )}
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -249,19 +283,24 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
           </View>
 
           <Pressable
-            disabled={!canContinue}
+            disabled={step === "credentials" ? !canCredentials : !canCode}
             onPress={() => {
               void setStoredApiBase(server.trim() || null);
-              onContinue(
-                email.trim(),
-                password.trim(),
-                mode,
-                displayName.trim() || undefined,
-              );
+              if (step === "credentials") {
+                void onStart(
+                  email.trim(),
+                  password.trim(),
+                  mode,
+                  displayName.trim() || undefined,
+                ).then(() => setStep("code"));
+              } else {
+                void onVerify(email.trim(), code.trim(), mode);
+              }
             }}
             style={({ pressed }) => [
               styles.ctaWrap,
-              (!canContinue || pressed) && { opacity: 0.72 },
+              ((step === "credentials" ? !canCredentials : !canCode) ||
+                pressed) && { opacity: 0.72 },
             ]}
           >
             <LinearGradient
@@ -273,16 +312,26 @@ export function PhoneAuthScreen({ busy, error, onContinue }: Props) {
               <Text style={styles.ctaText}>
                 {busy
                   ? "…"
-                  : mode === "register"
-                    ? "Создать аккаунт  →"
-                    : "Войти  →"}
+                  : step === "credentials"
+                    ? "Получить код  →"
+                    : "Подтвердить  →"}
               </Text>
             </LinearGradient>
           </Pressable>
 
+          {step === "code" ? (
+            <Pressable
+              onPress={() => {
+                setStep("credentials");
+                setCode("");
+              }}
+            >
+              <Text style={styles.back}>← Назад</Text>
+            </Pressable>
+          ) : null}
+
           <Text style={styles.legal}>
-            Регистрация по номеру через SMS включится после Twilio. Сейчас —
-            email + пароль.
+            При регистрации и при каждом входе на почту приходит код.
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -373,6 +422,12 @@ const styles = StyleSheet.create({
     color: "#2f2548",
     paddingVertical: 14,
   },
+  codeInput: {
+    textAlign: "center",
+    letterSpacing: 6,
+    fontSize: 22,
+    fontWeight: "600",
+  },
   ctaWrap: { marginTop: 6, borderRadius: 999, overflow: "hidden" },
   cta: {
     paddingVertical: 16,
@@ -384,6 +439,12 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontFamily: "Georgia",
     fontWeight: "600",
+  },
+  back: {
+    textAlign: "center",
+    color: "#7a5bbf",
+    fontWeight: "600",
+    paddingVertical: 4,
   },
   legal: {
     textAlign: "center",

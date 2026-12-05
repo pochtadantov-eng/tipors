@@ -15,11 +15,16 @@ type AuthMode = "register" | "login";
 type AuthCtx = {
   user: User | null;
   ready: boolean;
-  continueWithEmail: (
+  startEmailAuth: (
     email: string,
     password: string,
     mode: AuthMode,
     displayName?: string,
+  ) => Promise<void>;
+  verifyEmailAuth: (
+    email: string,
+    code: string,
+    mode: AuthMode,
   ) => Promise<void>;
   logout: () => Promise<void>;
 };
@@ -48,23 +53,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })();
   }, []);
 
-  const continueWithEmail = useCallback(
+  const startEmailAuth = useCallback(
     async (
       email: string,
       password: string,
       mode: AuthMode,
       displayName?: string,
     ) => {
-      const path =
-        mode === "register" ? "/api/auth/register" : "/api/auth/login";
-      const data = await api<{ token: string; user: User }>(path, {
+      await api<{ ok: boolean }>("/api/auth/email/start", {
         method: "POST",
-        body: JSON.stringify(
-          mode === "register"
-            ? { email, password, displayName }
-            : { email, password },
-        ),
+        body: JSON.stringify({ email, password, mode, displayName }),
       });
+    },
+    [],
+  );
+
+  const verifyEmailAuth = useCallback(
+    async (email: string, code: string, mode: AuthMode) => {
+      const data = await api<{ token: string; user: User }>(
+        "/api/auth/email/verify",
+        {
+          method: "POST",
+          body: JSON.stringify({ email, code, mode }),
+        },
+      );
       await setToken(data.token);
       setUser(data.user);
     },
@@ -82,8 +94,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, ready, continueWithEmail, logout }),
-    [user, ready, continueWithEmail, logout],
+    () => ({ user, ready, startEmailAuth, verifyEmailAuth, logout }),
+    [user, ready, startEmailAuth, verifyEmailAuth, logout],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -17,6 +17,9 @@ const ERROR_TEXT: Record<string, string> = {
   sms_unavailable: "SMS не настроено. Пока регистрируйся через email.",
   otp_invalid: "Неверный код из SMS.",
   otp_expired: "Код истёк. Запроси новый.",
+  email_code_required: "Нужно подтверждение кодом с почты.",
+  email_send_failed: "Не удалось отправить код на почту.",
+  email_unavailable: "Почтовая отправка не настроена. Добавь Resend в Secrets.",
 
   phone_taken: "Этот номер уже зарегистрирован. Переключись на «Вход».",
 };
