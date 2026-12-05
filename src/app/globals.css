@@ -1,20 +1,20 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #0f1412;
-  --bg-elevated: #171e1b;
-  --bg-soft: #1e2723;
-  --ink: #e8f0eb;
-  --muted: #8fa399;
-  --line: rgba(232, 240, 235, 0.1);
-  --accent: #3ecf8e;
-  --accent-dim: #249e68;
-  --danger: #e86b6b;
-  --me: #1f3d32;
-  --them: #222a26;
+  --ink: #2a2150;
+  --ink-soft: #5c527a;
+  --muted: #8a819e;
+  --glass: rgba(255, 255, 255, 0.42);
+  --glass-strong: rgba(255, 255, 255, 0.58);
+  --glass-border: rgba(255, 255, 255, 0.55);
+  --accent: #8b6cf0;
+  --accent-deep: #6d4fd6;
+  --danger: #c4475a;
+  --me: linear-gradient(135deg, #c4b0ff, #9ee7c8);
+  --them: rgba(255, 255, 255, 0.55);
   --font-display: "Fraunces", "Iowan Old Style", Georgia, serif;
   --font-body: "Source Sans 3", "Segoe UI", sans-serif;
-  --background: var(--bg);
+  --background: #efe8fb;
   --foreground: var(--ink);
 }
 
@@ -32,12 +32,14 @@ html,
 body {
   margin: 0;
   min-height: 100%;
-  background:
-    radial-gradient(ellipse 90% 60% at 10% -10%, rgba(62, 207, 142, 0.14), transparent 50%),
-    radial-gradient(ellipse 70% 50% at 100% 0%, rgba(40, 90, 70, 0.18), transparent 45%),
-    var(--bg);
   color: var(--ink);
   font-family: var(--font-body);
+  background:
+    radial-gradient(ellipse 70% 55% at 12% 8%, rgba(196, 170, 255, 0.55), transparent 55%),
+    radial-gradient(ellipse 65% 50% at 88% 18%, rgba(160, 230, 210, 0.5), transparent 50%),
+    radial-gradient(ellipse 55% 45% at 50% 92%, rgba(255, 190, 220, 0.35), transparent 55%),
+    linear-gradient(165deg, #f4ecff 0%, #e8f8f2 45%, #efe6ff 100%);
+  background-attachment: fixed;
 }
 
 button,
@@ -47,5 +49,58 @@ textarea {
 }
 
 ::selection {
-  background: rgba(62, 207, 142, 0.35);
+  background: rgba(139, 108, 240, 0.28);
+}
+
+.pulse-silk {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.pulse-silk::before,
+.pulse-silk::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(40px);
+  opacity: 0.55;
+  animation: silk-drift 18s ease-in-out infinite alternate;
+}
+
+.pulse-silk::before {
+  width: 55vmax;
+  height: 55vmax;
+  left: -12%;
+  top: -18%;
+  background: radial-gradient(circle, #d8c4ff 0%, transparent 70%);
+}
+
+.pulse-silk::after {
+  width: 48vmax;
+  height: 48vmax;
+  right: -10%;
+  bottom: -12%;
+  background: radial-gradient(circle, #b8f0dc 0%, transparent 70%);
+  animation-duration: 22s;
+  animation-delay: -4s;
+}
+
+@keyframes silk-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(4%, 3%, 0) scale(1.08);
+  }
+}
+
+.glass-panel {
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  box-shadow: 0 10px 40px rgba(80, 50, 140, 0.08);
 }
